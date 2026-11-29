@@ -37,9 +37,14 @@ python tools\pc_collect.py run --board <板子IP> --label A_load --duration 60 -
 
 # 按计划逐条采（计划格式与 plans/collect_plan.json 相同，可加 load/repeat）
 python tools\pc_collect.py plan --board <板子IP> --plan plans/collect_plan.json
+
+# 计划里没写 load 的条目默认只做探测；要让它们都带上码流，加 --load
+python tools\pc_collect.py plan --board <板子IP> --plan plans/collect_plan.json --load 4mbps
 ```
 
 产物为 `probe_<标签>_<时间>.csv/.json` 与 `manifest.csv`，格式与 `pc/probe_link.py` 兼容，可直接交给 `ml/build_dataset.py` 与 `panel/`。
+
+计划文件的相对路径先按当前目录找，找不到再按仓库根目录找；不带 `--out` 时数据写到仓库根目录下的 `traces/`，在哪个目录下运行都一样。实地采集的完整步骤见 `docs/实地采集流程.md`，对应的计划是 `plans/collect_plan_onsite.json`。
 
 端口：探测 UDP 9000、控制 UDP 9002、帧接收 UDP 9001。首次运行需在防火墙提示中允许 Python 入站 UDP 9001。
 

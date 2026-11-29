@@ -103,6 +103,7 @@ PatroLink/
 | [docs/board-link.md](docs/board-link.md) | 板端链路节点 + PC 采集器：端口、命令、产物与分工 |
 | [docs/camstream.md](docs/camstream.md) | 相机通路：CamStream 构建与运行、PC 预览、RTP 监控、弱网注入、故障排查 |
 | [docs/experiment-protocol.md](docs/experiment-protocol.md) | 链路探针硬件与采集设置、9 条采集计划、注入方法、故障排查 |
+| [docs/实地采集流程.md](docs/实地采集流程.md) | 实地采集操作手册：开机、自检、逐条采集、注入、备份与训练（配套 `plans/collect_plan_onsite.json`） |
 | [docs/predictor.md](docs/predictor.md) | 预测器：标签、特征、划分、基线、评估与接入 |
 | [docs/panel.md](docs/panel.md) | 可视化面板：启动、页签、数据源 |
 | [docs/defense.md](docs/defense.md) | 答辩要点：与现有方案对比、创新点、预设问答 |

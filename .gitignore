@@ -46,3 +46,6 @@ firmware/**/build/
 
 # ---- MP257 采集产物 ----
 captures/
+
+# ---- 本地采集数据（含子目录）不入库 ----
+traces/
