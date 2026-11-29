@@ -46,5 +46,5 @@ python tools\pc_collect.py plan --board <板子IP> --plan plans/collect_plan.jso
 ## 3. 与相机采集的分工
 
 - 本文件所述工具：采**链路 KPI + 模拟负载**，用于训练链路风险预测器、做链路对照实验；
-- 相机采集（`tools/board_camera.py` + `tools/pc_camera.py`）：采**真实摄像头帧**，用于视觉管线与端到端时延，见 `docs/mp257-camera.md`；
+- 相机通路（Salacia/CamStream + `tools/rtp_monitor.py`）：采**真实摄像头视频流**，用于视觉管线与端到端时延，见 `docs/camstream.md`；
 - 两者产物分开存放，统一由 `docs/log-contract.md` 的字段规范接入后续分析。
