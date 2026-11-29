@@ -23,6 +23,7 @@ Linux 上采集前建议关掉无线网卡的省电：sudo iw dev <接口名> se
 from __future__ import annotations
 
 import argparse
+import collections
 import csv
 import json
 import math
@@ -348,6 +349,9 @@ class FrameSender(threading.Thread):
         super().__init__(daemon=True)
         self.target, self.kb, self.fps, self.seconds, self.log_dir = target, kb, fps, seconds, Path(log_dir)
         self.drop, self.rng = drop, random.Random(2)
+        # 每帧拆成多少个包。先把帧大小取整到字节再算，避免浮点误差让“正好一个包”的帧被拆成两个
+        self.n_frag = max(1, -(-int(round(kb * 1024)) // (FRAG_SIZE - FRAG_HDR.size)))
+        self.wire_mbps = self.n_frag * FRAG_SIZE * fps * 8 / 1e6      # 设定的线路速率
         self.summary, self._stop_evt = None, threading.Event()
 
     def stop(self):
@@ -355,85 +359,91 @@ class FrameSender(threading.Thread):
 
     def run(self):
         payload = os.urandom(FRAG_SIZE - FRAG_HDR.size)
-        n_frag = max(1, math.ceil(self.kb * 1024 / len(payload)))
+        n_frag = self.n_frag
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.connect(self.target)
-        acks, pending, done, fid, dropped = {}, [], [], 0, 0
+        acks = {}                                    # 帧号 -> 确认到达的时刻
+        pending = collections.deque()                # 还在等确认的帧，按发送顺序排列
+        done, fid, dropped = [], 0, 0
+        # 每一行记录：[帧号, 墙钟毫秒, 开始发送的时刻, 交出一帧所花的时间(ms), 发送失败的分片数, 自测丢弃的分片数, 确认往返(ms)]
 
         def drain():
+            """读走所有已经到达的确认。"""
             sock.setblocking(False)
             while True:
                 try:
-                    data, _ = sock.recvfrom(16)
+                    data = sock.recv(16)
                 except OSError:
-                    break
+                    return
                 if len(data) >= 4:
                     acks[struct.unpack("!I", data)[0]] = time.perf_counter()
 
-        def settle(wait_s):
-            """把已确认或已超时的帧从 pending 挪到 done。wait_s 为 None 时只挪已确认的。"""
-            still = []
-            for row in pending:
-                if row[6] is None:
-                    if row[0] in acks:
-                        row[6] = (acks[row[0]] - row[2]) * 1000.0
-                    elif wait_s is not None and time.perf_counter() - row[2] >= wait_s:
-                        pass                        # 超时：记为未确认
-                    else:
-                        still.append(row)
-                        continue
-                done.append(row)
-            return still
+        def settle():
+            """从队头起，把已确认或已经等了 1 秒的帧移到 done。只看队头，所以每一帧的代价是常数。"""
+            while pending:
+                row = pending[0]
+                arrived = acks.pop(row[0], None)
+                if arrived is not None:
+                    row[6] = round((arrived - row[2]) * 1000.0, 2)
+                elif time.perf_counter() - row[2] < 1.0:
+                    return                             # 最老的一帧还在等：后面的更不可能到期
+                done.append(pending.popleft())
 
         interval, t_next = 1.0 / self.fps, time.perf_counter()
         t_end = t_next + (self.seconds if self.seconds > 0 else 1e18)
         while not self._stop_evt.is_set() and time.perf_counter() < t_end:
             fid += 1
-            wall, t0, fails, lost_test = int(time.time() * 1000), time.perf_counter(), 0, 0
-            sock.setblocking(True)                  # 发送缓冲区满时阻塞，和应用一次性交出一帧一致
+            t0 = time.perf_counter()
+            fails, lost_test = 0, 0
+            sock.setblocking(True)                   # 发送缓冲区满时阻塞，和应用一次性交出一帧一致
             for idx in range(n_frag):
                 if self.drop and self.rng.random() < self.drop:
-                    lost_test += 1                  # 仅自测：这一片故意不发
+                    lost_test += 1                   # 仅自测：这一片故意不发
                     continue
                 try:
                     sock.send(FRAG_HDR.pack(fid, idx, n_frag) + payload)
                 except OSError:
                     fails += 1
+            burst = round((time.perf_counter() - t0) * 1000.0, 3)
             dropped += lost_test
-            pending.append([fid, wall, t0, (time.perf_counter() - t0) * 1000.0, fails, lost_test, None])
+            pending.append([fid, int(time.time() * 1000), t0, burst, fails, lost_test, None])
             t_next += interval
-            while not self._stop_evt.is_set():      # 等到下一帧，期间每 2 ms 读一次确认
+            drain()
+            settle()
+            while not self._stop_evt.is_set():       # 等到下一帧。帧率低时分小段等，确认到达的时刻才量得准
                 left = t_next - time.perf_counter()
                 if left <= 0:
                     break
-                time.sleep(min(left, 0.002))
+                time.sleep(left if left < 0.002 else left - 0.0015)
                 drain()
-            drain()
-            pending = settle(1.0)
-        if not self._stop_evt.is_set():             # 按时长自然结束：再等 1 秒收尾
+        if not self._stop_evt.is_set():              # 按时长自然结束：再等 1 秒收尾
             deadline = time.perf_counter() + 1.0
             while time.perf_counter() < deadline and pending:
                 time.sleep(0.01)
                 drain()
-                pending = settle(None)
-        done.extend(pending)                        # 停止时还没确认的帧，记为未确认
+                settle()
+        done.extend(pending)                         # 停止时还没确认的帧，记为未确认
         sock.close()
 
-        done.sort(key=lambda r: r[0])
         ack_ms = sorted(r[6] for r in done if r[6] is not None)
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        with (self.log_dir / ("frames_send_%s.csv" % datetime.now().strftime("%Y%m%d_%H%M%S"))).open(
-                "w", encoding="utf-8", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["first_wall_ms", "frame_id", "kb", "n_frag", "burst_ms", "send_fail", "dropped", "ack_delay_ms"])
-            for r in done:
-                w.writerow([r[1], r[0], self.kb, n_frag, "%.2f" % r[3], r[4], r[5], "" if r[6] is None else "%.2f" % r[6]])
+        burst_s = sorted(r[3] for r in done)
         self.summary = {
             "frames_sent": fid, "frames_acked": len(ack_ms), "n_frag": n_frag,
+            "wire_mbps": round(self.wire_mbps, 3),   # 设定的线路速率
+            # 把一帧交给系统发送所花的时间。它接近或超过帧间隔，说明板子在发送时被阻塞（链路跟不上）
+            "burst_ms_median": burst_s[len(burst_s) // 2] if burst_s else None,
+            "burst_ms_p95": burst_s[int(0.95 * (len(burst_s) - 1))] if burst_s else None,
             "send_fail": sum(r[4] for r in done), "dropped_test": dropped,
-            "ack_ms_median": round(ack_ms[len(ack_ms) // 2], 2) if ack_ms else None,
-            "ack_ms_p95": round(ack_ms[int(0.95 * (len(ack_ms) - 1))], 2) if ack_ms else None,
+            "ack_ms_median": ack_ms[len(ack_ms) // 2] if ack_ms else None,
+            "ack_ms_p95": ack_ms[int(0.95 * (len(ack_ms) - 1))] if ack_ms else None,
         }
+        # 日志在最后一次性写出。数值在前面已经取整，这里不再逐行格式化，帧率高时才写得快
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        path = self.log_dir / ("frames_send_%s.csv" % datetime.now().strftime("%Y%m%d_%H%M%S"))
+        with path.open("w", encoding="utf-8", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["first_wall_ms", "frame_id", "kb", "n_frag", "burst_ms", "send_fail", "dropped", "ack_delay_ms"])
+            w.writerows([r[1], r[0], self.kb, n_frag, r[3], r[4], r[5], r[6]] for r in done)
 
 
 def set_system_clock(epoch_ms):
@@ -496,13 +506,14 @@ class Node:
         self.frames = FrameSender((self.peer[0], int(msg.get("port", 9001))), kb, fps, seconds,
                                   self.args.out, self.args.drop)
         self.frames.start()
-        print("[ctrl] 开始发帧：%g KB × %g 帧/秒 → %s:%s" % (kb, fps, self.peer[0], msg.get("port", 9001)), flush=True)
+        print("[ctrl] 开始发码流：%g KB × %g 帧/秒，线路速率约 %g Mbps → %s:%s" % (
+            kb, fps, self.frames.wire_mbps, self.peer[0], msg.get("port", 9001)), flush=True)
 
     def stop_frames(self):
         summary = None
         if self.frames is not None:
             self.frames.stop()
-            self.frames.join(3.0)
+            self.frames.join(20.0)
             summary = self.frames.summary
             self.frames = None
             print("[ctrl] 停止发帧", flush=True)
