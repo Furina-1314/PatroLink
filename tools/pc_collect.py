@@ -5,18 +5,20 @@
 只依赖 Python 标准库。产出的 probe_<标签>_<时间>.csv / .json 与 pc/probe_link.py 的格式兼容，
 可以直接交给 ml/build_dataset.py 和面板。采集数据全部落在笔记本上，不需要从板子拷贝。
 
-用法：
+用法（命令在仓库根目录下输入；在别的目录下运行也可以，默认的计划文件和输出目录都按仓库根目录算）：
     # 0) 先自检：板子和笔记本之间的链路通不通，不通时给出原因
-    python pc_collect.py doctor --board <板子 IP>
+    python tools/pc_collect.py doctor --board <板子 IP>
 
     # 1) 采一条只带探测的 trace
-    python pc_collect.py run --board <板子 IP> --label A_fwd_1 --duration 90 --route A --direction fwd --speed 1.0
+    python tools/pc_collect.py run --board <板子 IP> --label A_fwd_1 --duration 90 --route A --direction fwd --speed 1.0
 
     # 2) 采一条带载的 trace：探测照跑，同时板子按"约 4 Mbps 的视频码流"发模拟包
-    python pc_collect.py run --board <板子 IP> --label A_load --duration 60 --load 4mbps
+    python tools/pc_collect.py run --board <板子 IP> --label A_load --duration 60 --load 4mbps
 
     # 3) 按计划逐条采（每条开始前按回车；计划格式与 pc/collect_dataset.py 相同，可加 load / repeat 等字段）
-    python pc_collect.py plan --board <板子 IP> --plan plans/collect_plan.json
+    python tools/pc_collect.py plan --board <板子 IP> --plan plans/collect_plan.json
+    #    计划里没写 load 的条目默认只做探测；要让它们都带上码流，加 --load，例如：
+    python tools/pc_collect.py plan --board <板子 IP> --plan plans/collect_plan.json --load 4mbps
 
 探测的发送和接收是分开的：发送按固定节拍，接收按序号配对。回包在 --timeout 秒内没到就记为丢包，
 之后到了会另记在 late_rtt_ms 里，不影响后面的探测。
@@ -42,6 +44,8 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent      # 仓库根目录（本文件在 tools/ 下）
 
 PROBE_REQ = struct.Struct("<Iq")        # seq, t0_us —— 与板端节点、ESP32-S3 固件一致
 PROBE_RSP = struct.Struct("<IqqqhH")    # seq, t0, t1, t2, rssi, dl_lost
@@ -452,6 +456,18 @@ def sync_clock(board, args):
     return now if now is not None else 0.0
 
 
+def probe_counts(board):
+    return {k: v for k, v in (board.call("status") or {}).items() if k.startswith("probe_")}
+
+
+def count_since(now, before):
+    """板端的计数从节点启动起一直累加；这里换成采集期间的增量（板子中途重启、计数变小时保留原值）。"""
+    if not before:
+        return now
+    return {k: (v - before[k] if k != "probe_max_stall_ms" and isinstance(v, int) and isinstance(before.get(k), int)
+                and v >= before[k] else v) for k, v in now.items()}
+
+
 def run_trace(host, spec, args):
     label = safe_label(spec.get("label", "unlabeled"))
     duration = float(spec.get("duration_s", 60))
@@ -460,8 +476,10 @@ def run_trace(host, spec, args):
     hello = None if args.no_ctrl else board.call("hello")
     node = hello.get("node") if hello and hello.get("ok") else None
     clock_offset_s = None
+    board_before = None
     if node:
         board.call("reset")
+        board_before = probe_counts(board)
         clock_offset_s = sync_clock(board, args)
     else:
         print("  注意：控制通道（UDP %d）不通。仍能采集探测数据，但没有链路状态，也不能发帧。" % args.ctrl_port)
@@ -522,7 +540,7 @@ def run_trace(host, spec, args):
     counts = {"laptop_sent": len(rows), "laptop_send_fail": probe.n_send_fail,
               "laptop_replies_received": probe.n_replies, "laptop_unmatched": probe.n_unmatched,
               "laptop_max_stall_ms": round(max(0.0, probe.max_gap - 0.05) * 1000.0),   # 空闲时每 0.05 秒醒一次，超出部分是被卡住的时间
-              "board": {k: v for k, v in (board.call("status") or {}).items() if k.startswith("probe_")} if node else None}
+              "board": count_since(probe_counts(board), board_before) if node else None}
     csv_path = out / ("probe_%s_%s.csv" % (label, ts))
     json_path = out / ("probe_%s_%s.json" % (label, ts))
     with csv_path.open("w", encoding="utf-8", newline="") as f:
@@ -602,8 +620,24 @@ def run_trace(host, spec, args):
 
 
 # ---------------- 按计划采集 ----------------
-def expand_plan(path, only, limit):
-    runs = json.loads(Path(path).read_text(encoding="utf-8-sig")).get("runs", [])
+def find_plan(text):
+    """计划文件先按当前目录找，找不到再按仓库根目录找，所以在哪个目录下运行都可以。"""
+    given = Path(text)
+    tried = [given] if given.is_absolute() else [given, ROOT / given]
+    for cand in tried:
+        if cand.is_file():
+            return cand
+    raise SystemExit("找不到计划文件：%s。找过：%s" % (text, "、".join(str(c) for c in tried)))
+
+
+def expand_plan(path, only, limit, load=""):
+    path = Path(path)
+    try:
+        runs = json.loads(path.read_text(encoding="utf-8-sig")).get("runs", [])
+    except json.JSONDecodeError as exc:
+        raise SystemExit("计划文件 %s 不是合法的 JSON（第 %d 行第 %d 列：%s）" % (path, exc.lineno, exc.colno, exc.msg))
+    if not isinstance(runs, list):
+        raise SystemExit("计划文件 %s 里的 runs 应该是一个列表。" % path)
     if only:
         keep = {s.strip() for s in only.split(",") if s.strip()}
         runs = [r for r in runs if r.get("label") in keep]
@@ -615,12 +649,14 @@ def expand_plan(path, only, limit):
             spec = dict(run)
             if int(run.get("repeat", 1)) > 1:
                 spec["label"] = "%s_%d" % (run["label"], k)
+            if load:
+                spec.setdefault("load", load)       # 计划里没写 load 的条目，用 --load 指定的码流
             specs.append(spec)
     return specs[:limit] if limit else specs
 
 
 def run_plan(args):
-    specs = expand_plan(args.plan, args.only, args.limit)
+    specs = expand_plan(find_plan(args.plan), args.only, args.limit, args.load)
     total = sum(float(s.get("duration_s", 60)) for s in specs) / 60.0
     print("计划：%s ｜ %d 条 ｜ 总时长约 %.0f 分钟 ｜ 板端 %s" % (args.plan, len(specs), total, args.board))
     print("输出目录：%s" % Path(args.out).resolve())
@@ -766,7 +802,7 @@ def main(argv=None) -> int:
         p.add_argument("--ctrl-port", type=int, default=9002)
         p.add_argument("--sink-port", type=int, default=9001, help="笔记本收帧的端口")
         p.add_argument("--sink-bind", default="0.0.0.0", help="笔记本收帧的监听地址")
-        p.add_argument("--out", default="traces", help="输出目录")
+        p.add_argument("--out", default=None, help="输出目录（默认：仓库根目录下的 traces/）")
         p.add_argument("--timeout", type=float, default=0.2, help="回包超过这么多秒没到就记为丢包")
         p.add_argument("--late-timeout", type=float, default=1.0, help="迟到的回包最多等多久")
         p.add_argument("--no-ctrl", action="store_true", help="板端只有回显功能（如 ESP32 固件）时使用")
@@ -791,6 +827,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("plan", help="按计划逐条采集")
     common(p)
     p.add_argument("--plan", default="plans/collect_plan.json")
+    p.add_argument("--load", default="", help="计划里没写 load 的条目都带上这个码流，例如 4mbps")
     p.add_argument("--only", default="", help="只采这些 label，逗号分隔")
     p.add_argument("--limit", type=int, default=0, help="最多采几条（0 = 全部）")
     p.add_argument("--yes", action="store_true", help="不等待回车")
@@ -803,6 +840,8 @@ def main(argv=None) -> int:
         q.add_argument("--progress", type=float, default=5.0, help="实时打印的间隔（秒），0 = 关闭")
         q.add_argument("--countdown", type=int, default=0, help="开始前倒数多少秒")
     args = ap.parse_args(argv)
+    if args.out is None:
+        args.out = str(ROOT / "traces")        # 数据统一放在仓库根目录的 traces/，不管在哪个目录下运行
     try:
         sys.stdout.reconfigure(encoding="utf-8")   # 报错信息也走 UTF-8，否则和正常输出混在一起会乱码
         sys.stderr.reconfigure(encoding="utf-8")
