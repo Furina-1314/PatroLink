@@ -9,7 +9,7 @@
 本项目构建一条可复现的采集与链路实验装置，包括：
 
 1. 链路采集：板端（任意 Linux，已在 STM32MP257F-DK 实机联调）运行 `tools/board_node.py`，PC 端 `tools/pc_collect.py` 发起 UDP 探测、接收模拟视频码流，采集 RTT/丢包/RSSI 与带载指标；
-2. 相机采集：STM32MP257F-DK + MIPI CSI-2 摄像头，GStreamer 采集编码后经 TCP 直连 PC，不经无线模块中转；
+2. 相机采集：复用已有工程 Salacia/CamStream（STM32MP257 + ATK-MCIMX335），IMX335 经 DCMIPP/ISP 采集、OpenCL 转 NV12、硬件 H.264 编码后以 RTP/UDP 推送到 PC；
 3. 链路注入：在板端网络接口用 `tc netem` 注入延迟、抖动、丢包与限速，构造类 URLLC 约束；
 4. 预测与调度：用过去 2 s 的链路指标预测未来 1 s 是否恶化，调度器据此提前调整帧率、分辨率与上传策略；
 5. 记录与评估：统一时间线日志 + 面板 + 对照实验；ESP32-S3 探针保留作为无线场景下的可选测量工具。
@@ -22,7 +22,8 @@
 |---|---|---|
 | 日志与动作契约 v0.1 | 完成 | `docs/log-contract.md`、`docs/action-contract.md`、`schema/timeline.fields.json` |
 | 板端链路节点 + PC 采集器 | 完成（STM32MP257 实机联调通过） | `tools/board_node.py`、`tools/pc_collect.py`、`docs/board-link.md` |
-| MP257 相机采集与推流 | 代码完成（GStreamer 采集 + TCP 推流 + PC 接收），待板端联调 | `tools/board_camera.py`、`tools/pc_camera.py`、`docs/mp257-camera.md` |
+| 相机源 | 复用 Salacia/CamStream（IMX335 + 硬件 H.264 + RTP/UDP，已真机验证） | 外部仓库 `Salacia/CamStream` |
+| 视频接收监控 | 完成（RTP 解析、帧/码率/丢包/抖动统计） | `tools/rtp_monitor.py`、`docs/camstream.md` |
 | ESP32-S3 链路探针（可选，无线场景） | 固件编译通过（`esp32:esp32:esp32s3`，core 3.3.10） | `firmware/esp32s3_probe/`、`pc/probe_link.py` |
 | 采集编排 | 完成（含 manifest 记账） | `pc/collect_dataset.py`、`plans/` |
 | 链路风险预测器 | 代码完成（合成数据验证），待实测数据重训 | `ml/` |
@@ -44,9 +45,11 @@ python scripts/validate_log.py logs/sample_frames.jsonl --strict --summary
 python tools\pc_collect.py doctor --board <板子IP>
 python tools\pc_collect.py run --board <板子IP> --label A_fwd_1 --duration 90
 
-# 3) 相机采集：PC 接收 + 板端推流，详见 docs/mp257-camera.md
-python tools\pc_camera.py --port 9001 --save-dir captures --label routeA_good
-#    板端（SSH 后）：python3 tools/board_camera.py --pc-ip <PC_IP>
+# 3) 相机采集：板端 CamStream 推流 + PC 监控，详见 docs/camstream.md
+#    板端（Salacia 仓库构建后）：
+#    ./rgb_720p /dev/video1 <PC_IP> 5000 3000
+python tools\rtp_monitor.py --port 5000 --duration 60 --out captures\rtp_A
+#    预览：ffplay -protocol_whitelist file,udp,rtp stream_720p.sdp
 
 # 4) 链路探针（可选，无线场景）：无硬件时先自检
 python tools/fake_esp32_probe.py                # 终端 A
@@ -79,7 +82,7 @@ PatroLink/
 ├─ scripts/                   # 契约校验、日志读取、一致性检查
 ├─ schema/                    # 机器可读字段契约
 ├─ logs/                      # 样例时间线日志
-├─ tools/                     # 板端节点/相机、PC 采集/接收、假节点、冒烟测试
+├─ tools/                     # 板端节点、PC 采集器、RTP 监控、假节点、冒烟测试
 ├─ traces/                    # 采集产物（默认不入库）
 └─ .github/workflows/ci.yml   # 持续集成
 ```
@@ -98,8 +101,7 @@ PatroLink/
 | [docs/log-contract.md](docs/log-contract.md) | 共享时间线日志字段表（47 字段，v0.1） |
 | [docs/action-contract.md](docs/action-contract.md) | 调度动作契约（7 个动作、reason 标签） |
 | [docs/board-link.md](docs/board-link.md) | 板端链路节点 + PC 采集器：端口、命令、产物与分工 |
-| [docs/mp257-camera.md](docs/mp257-camera.md) | 相机采集：环境检查、网络、推流、弱网注入、故障排查 |
-| [docs/mp257-stream-protocol.md](docs/mp257-stream-protocol.md) | 帧推流协议（JPEG over TCP） |
+| [docs/camstream.md](docs/camstream.md) | 相机通路：CamStream 构建与运行、PC 预览、RTP 监控、弱网注入、故障排查 |
 | [docs/experiment-protocol.md](docs/experiment-protocol.md) | 链路探针硬件与采集设置、9 条采集计划、注入方法、故障排查 |
 | [docs/predictor.md](docs/predictor.md) | 预测器：标签、特征、划分、基线、评估与接入 |
 | [docs/panel.md](docs/panel.md) | 可视化面板：启动、页签、数据源 |
@@ -116,7 +118,7 @@ PatroLink/
 
 | 周次 | 内容 | 验收物 |
 |---|---|---|
-| W1 | 板端链路采集 + 相机采集联调、`tc netem` 注入 | 链路 trace + 720p@10fps 推流 + 注入前后对比 |
+| W1 | 板端链路采集 + CamStream 相机联调、`tc netem` 注入 | 链路 trace + 720p RTP 推流 + 注入前后对比 |
 | W2 | 日志字段 v0.2（接入链路与帧字段）、推理管线骨架 | 一回合日志通过校验 |
 | W3 | 预测器改用实测数据训练与评估 | AUC/提前量/误报报告 |
 | W4 | 调度器（规则 + 一步前瞻 + 滞回） | 三策略可运行 |
