@@ -1,0 +1,137 @@
+{
+  "name": "PatroLink 链路数据集 · 实地采集版（在默认计划上加码流和两个补充点位）",
+  "note": "由 plans/collect_plan.json 生成：每条带 4 Mbps 码流，信道按实际情况改为 11，加了两个干净点位；每条开始前按回车，按完有 5 秒倒计时再开始记录。 板子固定不动，移动的是笔记本。",
+  "runs": [
+    {
+      "label": "good_desk",
+      "duration_s": 480,
+      "distance_m": 1,
+      "obstacle": "none",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "板子固定不动；笔记本放在桌边，离板子约 1 米，中间不遮挡",
+      "load": "4mbps",
+      "countdown": 0
+    },
+    {
+      "label": "good_desk_2",
+      "duration_s": 480,
+      "distance_m": 1,
+      "obstacle": "none",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "同场景第二次，用于误报评估",
+      "load": "4mbps",
+      "countdown": 0
+    },
+    {
+      "label": "good_3m_open",
+      "duration_s": 180,
+      "distance_m": 3,
+      "obstacle": "none",
+      "note": "补充点位：笔记本移到同一房间内离板子约 3 米处，中间无遮挡；笔记本朝向保持一致",
+      "load": "4mbps",
+      "channel": 11,
+      "countdown": 0
+    },
+    {
+      "label": "good_corner",
+      "duration_s": 180,
+      "distance_m": 4,
+      "obstacle": "none",
+      "note": "补充点位：笔记本移到房间另一头或窗边，中间仍然无遮挡",
+      "load": "4mbps",
+      "channel": 11,
+      "countdown": 0
+    },
+    {
+      "label": "wall_5m",
+      "duration_s": 480,
+      "distance_m": 5,
+      "obstacle": "wall",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "笔记本移到约 5 米外、隔一堵墙的地方；板子与电脑之间不要有人走动",
+      "load": "4mbps",
+      "countdown": 5
+    },
+    {
+      "label": "wall_5m_2",
+      "duration_s": 480,
+      "distance_m": 5,
+      "obstacle": "wall",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "同场景第二次，注意保持位置一致",
+      "load": "4mbps",
+      "countdown": 5
+    },
+    {
+      "label": "person_3m",
+      "duration_s": 300,
+      "distance_m": 3,
+      "obstacle": "person",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "一名同学在板子与电脑之间来回走动",
+      "load": "4mbps",
+      "countdown": 5
+    },
+    {
+      "label": "far_corridor",
+      "duration_s": 300,
+      "distance_m": 15,
+      "obstacle": "wall+door",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "笔记本移到楼道尽头（约 15 米），关一扇门",
+      "load": "4mbps",
+      "countdown": 5
+    },
+    {
+      "label": "outage_far",
+      "duration_s": 300,
+      "distance_m": 20,
+      "obstacle": "wall",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "提着笔记本从板子旁边往外走，走到断连再走回来；断连时刻在数据里能看到，不用手记",
+      "load": "4mbps",
+      "countdown": 5
+    },
+    {
+      "label": "inject_delay",
+      "duration_s": 300,
+      "distance_m": 5,
+      "obstacle": "none",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "Clumsy 注入：150 ms 延迟 + 30 ms 抖动。Clumsy 未安装时改用板端注入：板端串口执行 tc qdisc add dev wlan0 root netem delay 150ms 30ms，本条结束后 tc qdisc del dev wlan0 root",
+      "inject": {
+        "tool": "Clumsy",
+        "delay_ms": 150,
+        "loss_pct": 0,
+        "jitter_ms": 30
+      },
+      "load": "4mbps",
+      "countdown": 0
+    },
+    {
+      "label": "inject_loss",
+      "duration_s": 300,
+      "distance_m": 5,
+      "obstacle": "none",
+      "channel": 11,
+      "hotspot": "pc",
+      "note": "Clumsy 注入：10% 丢包。Clumsy 未安装时改用板端注入：板端串口执行 tc qdisc add dev wlan0 root netem loss 10%，本条结束后 tc qdisc del dev wlan0 root",
+      "inject": {
+        "tool": "Clumsy",
+        "delay_ms": 0,
+        "loss_pct": 10,
+        "jitter_ms": 0
+      },
+      "load": "4mbps",
+      "countdown": 0
+    }
+  ]
+}
