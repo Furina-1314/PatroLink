@@ -48,6 +48,7 @@ PROBE_RSP = struct.Struct("<IqqqhH")    # seq, t0, t1, t2, rssi, dl_lost
 FRAG_HDR = struct.Struct("!IHH")        # frame_id, frag_idx, n_frag
 NO_RSSI = -32768                        # 板端读不到 RSSI 时的回包值
 FRAG_SIZE = 1200                        # 板端发帧时每个 UDP 包的字节数
+FRAG_HDR_SIZE = FRAG_HDR.size           # 其中包头占 8 字节，其余是内容
 STATE_KEYS = ["rssi", "channel", "band", "tx_rate", "rx_rate", "signal_avg",
               "tx_retries", "tx_failed", "beacon_loss", "rx_bytes", "tx_bytes"]
 PROBE_COLS = ["wall_ms", "seq", "rtt_ms", "rssi_dbm", "lost", "late_rtt_ms", "dl_lost", "send_gap_ms"]
@@ -75,7 +76,8 @@ def rnd(x, nd=2):
 def parse_load(text):
     """解析 --load，返回 (每帧 KB, 每秒帧数)；空 → (None, None)。
 
-    '4mbps'            约 4 Mbps 的平滑码流，每包 1200 字节（接近 H.264 视频流的形态）
+    '4mbps'            约 4 Mbps 的平滑码流：每帧正好一个 1200 字节的 UDP 包（8 字节包头 + 1192 字节内容），
+                       接近 H.264 视频流的形态
     '50x10'            每帧 50 KB、每秒 10 帧
     """
     if not text:
@@ -83,17 +85,23 @@ def parse_load(text):
     text = str(text)
     m = re.match(r"^\s*([\d.]+)\s*mbps\s*$", text, re.I)
     if m:
-        return FRAG_SIZE / 1024.0, float(m.group(1)) * 1e6 / 8.0 / FRAG_SIZE
+        return (FRAG_SIZE - FRAG_HDR_SIZE) / 1024.0, float(m.group(1)) * 1e6 / 8.0 / FRAG_SIZE
     m = re.match(r"^\s*([\d.]+)\s*[xX*]\s*([\d.]+)\s*$", text)
     if not m:
         raise SystemExit("--load 的写法：码率，例如 4mbps；或者 每帧KBx每秒帧数，例如 50x10")
     return float(m.group(1)), float(m.group(2))
 
 
+def wire_mbps(kb, fps):
+    """负载在线路上的码率（Mbps）：按拆出来的包数算，每个包 1200 字节。"""
+    n_frag = max(1, -(-int(round(kb * 1024)) // (FRAG_SIZE - FRAG_HDR_SIZE)))
+    return n_frag * FRAG_SIZE * fps * 8 / 1e6
+
+
 def load_text(kb, fps):
     """把负载写成人能读的形式。"""
-    if abs(kb * 1024 - FRAG_SIZE) < 1 and fps >= 20:
-        return "约 %g Mbps" % (kb * 1024 * fps * 8 / 1e6)
+    if abs(kb * 1024 - (FRAG_SIZE - FRAG_HDR_SIZE)) < 1 and fps >= 20:
+        return "约 %g Mbps" % wire_mbps(kb, fps)
     return "%g KB × %g 帧/秒" % (kb, fps)
 
 
@@ -251,7 +259,7 @@ class Sink(threading.Thread):
         self.sock.bind((bind, port))
         self.sock.settimeout(0.05)
         self.frames, self.done_ids, self.rows = {}, set(), []
-        self.n_frames = self.n_ok = self.n_lost_frag = 0
+        self.n_frames = self.n_ok = self.n_lost_frag = self.n_bytes = self.n_bytes_ok = 0
         self.closed = threading.Event()
 
     def _finish(self, fid):
@@ -266,6 +274,8 @@ class Sink(threading.Thread):
         self.n_frames += 1
         self.n_ok += ok
         self.n_lost_frag += fr[4] - len(fr[0])
+        self.n_bytes += fr[3]
+        self.n_bytes_ok += fr[3] if ok else 0      # 只有完整的帧才算有用的数据
         self.rows.append([fr[6], fid, fr[4], len(fr[0]), fr[4] - len(fr[0]), fr[3], int(ok),
                           round((fr[2] - fr[1]) * 1000.0, 2)])
 
@@ -303,6 +313,7 @@ class Sink(threading.Thread):
         span = sorted(r[7] for r in self.rows if r[6] == 1)
         return {"frames_seen": self.n_frames, "complete": self.n_ok,
                 "complete_rate": round(self.n_ok / max(1, self.n_frames), 4), "frag_lost": self.n_lost_frag,
+                "bytes_recv": self.n_bytes, "bytes_complete": self.n_bytes_ok,
                 "span_ms_median": rnd(pct(span, 0.5)), "span_ms_p95": rnd(pct(span, 0.95))}
 
 
@@ -343,7 +354,7 @@ class Board:
                 elif "t" in msg and "l" in msg:
                     self.link_rows.append([int(time.time() * 1000), msg["t"]] + list(msg["l"]))
 
-    def call(self, cmd, tries=3, **kw):
+    def call(self, cmd, tries=3, timeout=None, **kw):
         for _ in range(tries):
             self.msg_id += 1
             rid = self.msg_id
@@ -352,7 +363,7 @@ class Board:
             except OSError:
                 time.sleep(0.2)
                 continue
-            deadline = time.perf_counter() + self.timeout
+            deadline = time.perf_counter() + (timeout or self.timeout)
             while time.perf_counter() < deadline:
                 self._pump()
                 with self.lock:
@@ -492,7 +503,7 @@ def run_trace(host, spec, args):
         print("\n  已中断。")
     node_frames = None
     if sink:
-        node_frames = (board.call("frames", on=False) or {}).get("frames")   # 先停帧：带载区间和探测区间对齐
+        node_frames = (board.call("frames", on=False, timeout=30) or {}).get("frames")   # 先停帧；板子写完日志才回复，多等一会
     probe.stop()
     if sink:
         time.sleep(0.8)                        # 等没收齐的帧被记为不完整
@@ -536,7 +547,7 @@ def run_trace(host, spec, args):
     meta.setdefault("hotspot", "laptop")
     load = None
     if sink:
-        load = {"kb": kb, "fps": fps, "mbps": round(kb * 1024 * fps * 8 / 1e6, 2),
+        load = {"kb": kb, "fps": fps, "mbps": round(wire_mbps(kb, fps), 3),
                 "laptop": sink.summary(), "board": node_frames}
     rtt_med = summary["rtt_ms"]["median"]
     payload = {
@@ -583,8 +594,9 @@ def run_trace(host, spec, args):
                   counts["laptop_max_stall_ms"], b.get("probe_max_stall_ms")))
     if load:
         ls = load["laptop"]
-        print("        负载：%s，笔记本收到 %d 帧，完整 %d（%.1f%%）" % (
-            load_text(kb, fps), ls["frames_seen"], ls["complete"], 100 * ls["complete_rate"]))
+        print("        负载：%s，笔记本收到 %d 帧，完整 %d（%.1f%%），实际送达约 %.1f Mbps" % (
+            load_text(kb, fps), ls["frames_seen"], ls["complete"], 100 * ls["complete_rate"],
+            ls["bytes_complete"] * 8 / duration / 1e6))
     print("        已保存：%s" % csv_path)
     return row
 
@@ -706,17 +718,17 @@ def doctor(args):
         try:
             sink = Sink(args.sink_bind, args.sink_port)
             sink.start()
-            board.call("frames", on=True, kb=FRAG_SIZE / 1024.0, fps=rate_mbps * 1e6 / 8.0 / FRAG_SIZE,
-                       seconds=seconds, port=args.sink_port)
+            kb, fps = parse_load("%gmbps" % rate_mbps)
+            board.call("frames", on=True, kb=kb, fps=fps, seconds=seconds, port=args.sink_port)
             time.sleep(seconds + 1.6)
             node_frames = (board.call("frames", on=False) or {}).get("frames") or {}
             sink.stop()
             ls = sink.summary()
             sent = node_frames.get("frames_sent")
-            goodput = ls["complete"] * FRAG_SIZE * 8 / seconds / 1e6
+            goodput = ls["bytes_complete"] * 8 / seconds / 1e6
             print("   板端发出 %s 个包 ｜ 笔记本收到 %d 个，完整 %d ｜ 实际送达约 %.1f Mbps" % (
                 sent if sent is not None else "?", ls["frames_seen"], ls["complete"], goodput))
-            expected = rate_mbps * 1e6 / 8.0 / FRAG_SIZE * seconds
+            expected = fps * seconds
             if ls["frames_seen"] == 0:
                 if args.sink_bind in ("127.0.0.1", "localhost"):
                     why = "笔记本只在回环地址上收包（--sink-bind %s），板子的包到不了" % args.sink_bind
