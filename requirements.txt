@@ -7,6 +7,10 @@ scikit-learn>=1.3
 joblib>=1.3
 # 画图（探针曲线 / ROC / 时间序列）：
 matplotlib>=3.6
+# PC 接收端 / 假推流端（frame_receiver / fake_board_stream，合成帧用）：
+Pillow>=9
+# 实时预览（frame_receiver --preview，可选）：
+# opencv-python>=4.8
 # 可视化面板（panel/app.py）：
 streamlit>=1.40
 plotly>=5.20

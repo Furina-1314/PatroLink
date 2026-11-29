@@ -43,3 +43,6 @@ firmware/**/build/
 *.elf
 *.map
 
+
+# ---- MP257 采集产物 ----
+captures/
