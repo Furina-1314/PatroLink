@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """笔记本侧采集器：向板端节点（tools/board_node.py）发探测包、收模拟帧、收链路状态，并把数据全部落盘。
 
-只依赖 Python 标准库。产出的 probe_<标签>_<时间>.csv / .json 与 pc/probe_link.py 的格式兼容，
+只依赖 Python 标准库。产出的 probe_<标签>_<时间>.csv / .json 为仓库统一的采集格式，
 可以直接交给 ml/build_dataset.py 和面板。采集数据全部落在笔记本上，不需要从板子拷贝。
 
 用法（命令在仓库根目录下输入；在别的目录下运行也可以，默认的计划文件和输出目录都按仓库根目录算）：
@@ -15,10 +15,10 @@
     # 2) 采一条带载的 trace：探测照跑，同时板子按"约 4 Mbps 的视频码流"发模拟包
     python tools/pc_collect.py run --board <板子 IP> --label A_load --duration 60 --load 4mbps
 
-    # 3) 按计划逐条采（每条开始前按回车；计划格式与 pc/collect_dataset.py 相同，可加 load / repeat 等字段）
-    python tools/pc_collect.py plan --board <板子 IP> --plan plans/collect_plan.json
+    # 3) 按计划逐条采（每条开始前按回车；计划文件为 plans/collect_plan_onsite.json）
+    python tools/pc_collect.py plan --board <板子 IP> --plan plans/collect_plan_onsite.json
     #    计划里没写 load 的条目默认只做探测；要让它们都带上码流，加 --load，例如：
-    python tools/pc_collect.py plan --board <板子 IP> --plan plans/collect_plan.json --load 4mbps
+    python tools/pc_collect.py plan --board <板子 IP> --plan plans/collect_plan_onsite.json --load 4mbps
 
 探测的发送和接收是分开的：发送按固定节拍，接收按序号配对。回包在 --timeout 秒内没到就记为丢包，
 之后到了会另记在 late_rtt_ms 里，不影响后面的探测。
@@ -826,7 +826,7 @@ def main(argv=None) -> int:
     r.add_argument("--note", default="")
     p = sub.add_parser("plan", help="按计划逐条采集")
     common(p)
-    p.add_argument("--plan", default="plans/collect_plan.json")
+    p.add_argument("--plan", default="plans/collect_plan_onsite.json")
     p.add_argument("--load", default="", help="计划里没写 load 的条目都带上这个码流，例如 4mbps")
     p.add_argument("--only", default="", help="只采这些 label，逗号分隔")
     p.add_argument("--limit", type=int, default=0, help="最多采几条（0 = 全部）")

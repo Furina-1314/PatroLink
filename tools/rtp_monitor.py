@@ -6,7 +6,7 @@
 本脚本在 PC 上直接收包，不解码、不依赖 GStreamer/ffmpeg，只做链路与帧级统计，
 可选出把 H.264 裸流写盘供离线回放。
 
-查看画面请用 ffplay/VLC（见 docs/camstream.md）。
+查看画面请用 ffplay/VLC（见 docs/03-链路与相机采集.md）。
 
 用法：
     python tools/rtp_monitor.py --port 5000 --duration 60 --out captures/rtp_A

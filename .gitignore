@@ -14,38 +14,22 @@ venv/
 .DS_Store
 Thumbs.db
 
-# ---- Experiment artifacts (large, not in git) ----
+# ---- 本地数据与产物（不入库）----
 data/
 results/
+traces/
+captures/
+ml/artifacts/
 *.parquet
 *.onnx
 *.pt
 *.mp4
 *.avi
 *.pkl
-
-# ---- Logs: keep the hand-written sample only ----
-logs/*.jsonl
-!logs/sample_frames.jsonl
-
-# ---- Link probe traces: keep the folder, ignore outputs ----
-traces/*.csv
-traces/*.json
-traces/*.png
-
-# ---- ML artifacts: dataset / model / figures are reproducible ----
-ml/artifacts/
-traces/demo/
-
-# ---- Arduino build output ----
-firmware/**/build/
 *.bin
 *.elf
 *.map
 
-
-# ---- MP257 采集产物 ----
-captures/
-
-# ---- 本地采集数据（含子目录）不入库 ----
-traces/
+# ---- 日志：只保留手写样例 ----
+logs/*.jsonl
+!logs/sample_frames.jsonl
