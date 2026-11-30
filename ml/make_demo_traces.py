@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成"演示用"链路 trace（与 pc/probe_link.py 的 CSV 格式完全一致）。
+"""生成"演示用"链路 trace（与 tools/pc_collect.py 产出的 probe CSV 格式一致）。
 
 用途：在还没采到真实数据时，把"造数据 → 训练 → 评估"整条链路先跑通。
-注意：这些是**合成数据**，任何指标都不能当实验证据；真数据请用探针采。
+注意：这些是**合成数据**，任何指标都不能当实验证据；真实数据请按 docs/实地采集流程.md 采集。
 
 用法：
     python ml/make_demo_traces.py                 # 生成 good/degrade/oscillate 三条

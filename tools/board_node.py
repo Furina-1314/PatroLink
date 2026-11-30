@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""板端节点：跑在机器人那一侧的板子上（树莓派 5、STM32MP257 等任何 Linux 板子）。
+"""板端节点：跑在机器人那一侧的 STM32MP257 板子上（OpenSTLinux；其他 Linux 板子同样可以）。
 
 只依赖 Python 标准库（3.8 以上），不绑定网卡型号：无线接口自动识别，读不到 RSSI 也照常工作。
 Windows 上也能运行，用来在没有板子时自测。
 
 做三件事：
-    1) 回显 UDP 探测包（默认 9000 端口）。协议与 ESP32-S3 固件相同，回包里带本机 RSSI；
+    1) 回显 UDP 探测包（默认 9000 端口）。回包里带本机 RSSI；
     2) 按笔记本的指令，向笔记本发送模拟的"帧"（整帧拆成 UDP 分片，收齐后由笔记本确认）；
     3) 按笔记本的指令，把本机的链路状态（RSSI、信道、速率、重传计数）实时发给笔记本。
 
@@ -40,8 +40,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-PROBE_REQ = struct.Struct("<Iq")        # seq, t0_us —— 与 ESP32-S3 固件一致
-PROBE_RSP = struct.Struct("<IqqqhH")    # seq, t0, t1, t2, rssi(int16), dl_lost(uint16)，32 字节，与固件的回包等长
+PROBE_REQ = struct.Struct("<Iq")        # seq, t0_us —— 与笔记本侧的 pc_collect.py 一致
+PROBE_RSP = struct.Struct("<IqqqhH")    # seq, t0, t1, t2, rssi(int16), dl_lost(uint16)，共 32 字节
 FRAG_HDR = struct.Struct("!IHH")        # frame_id, frag_idx, n_frag
 FRAG_SIZE = 1200                        # 每个 UDP 数据报的总字节数
 NO_RSSI = -32768                        # 回包里表示"读不到 RSSI"
