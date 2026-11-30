@@ -5,6 +5,9 @@
 只依赖 Python 标准库。产出的 probe_<标签>_<时间>.csv / .json 为仓库统一的采集格式，
 可以直接交给 ml/build_dataset.py 和面板。采集数据全部落在笔记本上，不需要从板子拷贝。
 
+板子的 IP 不写死：每次板子开机后查出来（板端执行 ip -4 addr show wlan0），用 --board 传入；
+也可以先设置环境变量 PATROLINK_BOARD，之后省略 --board。完整步骤见 docs/实地采集流程.md。
+
 用法（命令在仓库根目录下输入；在别的目录下运行也可以，默认的计划文件和输出目录都按仓库根目录算）：
     # 0) 先自检：板子和笔记本之间的链路通不通，不通时给出原因
     python tools/pc_collect.py doctor --board <板子 IP>
@@ -35,6 +38,7 @@ import argparse
 import atexit
 import csv
 import json
+import os
 import re
 import socket
 import struct
@@ -47,7 +51,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent      # 仓库根目录（本文件在 tools/ 下）
 
-PROBE_REQ = struct.Struct("<Iq")        # seq, t0_us —— 与板端节点、ESP32-S3 固件一致
+PROBE_REQ = struct.Struct("<Iq")        # seq, t0_us —— 与板端节点 board_node.py 一致
 PROBE_RSP = struct.Struct("<IqqqhH")    # seq, t0, t1, t2, rssi, dl_lost
 FRAG_HDR = struct.Struct("!IHH")        # frame_id, frag_idx, n_frag
 NO_RSSI = -32768                        # 板端读不到 RSSI 时的回包值
@@ -797,7 +801,8 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p):
-        p.add_argument("--board", required=True, help="板端节点的 IP")
+        p.add_argument("--board", default=os.environ.get("PATROLINK_BOARD"),
+                       help="板端节点的 IP（也可用环境变量 PATROLINK_BOARD 设置）")
         p.add_argument("--probe-port", type=int, default=9000)
         p.add_argument("--ctrl-port", type=int, default=9002)
         p.add_argument("--sink-port", type=int, default=9001, help="笔记本收帧的端口")
@@ -805,7 +810,7 @@ def main(argv=None) -> int:
         p.add_argument("--out", default=None, help="输出目录（默认：仓库根目录下的 traces/）")
         p.add_argument("--timeout", type=float, default=0.2, help="回包超过这么多秒没到就记为丢包")
         p.add_argument("--late-timeout", type=float, default=1.0, help="迟到的回包最多等多久")
-        p.add_argument("--no-ctrl", action="store_true", help="板端只有回显功能（如 ESP32 固件）时使用")
+        p.add_argument("--no-ctrl", action="store_true", help="板端只有回显功能、没有控制通道时使用")
         p.add_argument("--no-time-sync", action="store_true",
                        help="不把板子的时钟同步成笔记本的时间（默认在相差 1 秒以上时同步）")
         p.add_argument("--no-probe-qos", action="store_true",
@@ -840,6 +845,8 @@ def main(argv=None) -> int:
         q.add_argument("--progress", type=float, default=5.0, help="实时打印的间隔（秒），0 = 关闭")
         q.add_argument("--countdown", type=int, default=0, help="开始前倒数多少秒")
     args = ap.parse_args(argv)
+    if not args.board:
+        ap.error("--board 必填：板端节点的 IP 地址（也可以先设置环境变量 PATROLINK_BOARD）")
     if args.out is None:
         args.out = str(ROOT / "traces")        # 数据统一放在仓库根目录的 traces/，不管在哪个目录下运行
     try:

@@ -1,6 +1,6 @@
 # PatroLink
 
-室内巡检场景的链路感知传输与推理调度原型。2026 数智融和大赛项目。
+室内巡检场景的链路感知传输与推理调度原型。2026 数智融合大赛项目。
 
 板端（STM32MP257，Linux）通过 2.4 GHz WiFi 把链路指标与视频送到笔记本；本仓库负责采集、预测、评估与展示。
 
@@ -9,7 +9,7 @@
 | 能力 | 状态 | 命令 |
 |---|---|---|
 | 链路采集（RTT/丢包/RSSI + 模拟码流） | 可用，MP257 实机联调通过 | `python tools\pc_collect.py doctor --board <板子IP>` |
-| 相机推流（IMX335 → H.264 → RTP） | 板端已编译验证，待联调 | 见 `docs/03-链路与相机采集.md` 第 5 节 |
+| 相机推流（IMX335 → H.264 → RTP） | 板端已编译验证，待联调 | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 代码完成，待实测数据重训 | `python ml\train_predictor.py ...` |
 | 可视化面板 | 可用 | `streamlit run panel\app.py` |
 
@@ -17,9 +17,11 @@
 
 | 路径 | 作用 |
 |---|---|
+| `docs/00-选型与修改说明.md` | 设备、地址、流程、文档结构的约定与理由，以及每次修改的记录 |
+| `docs/实地采集流程.md` | **链路采集的操作手册**：出发前检查、开机、自检、逐条采集、点位、注入、续采、备份、训练 |
 | `docs/01-日志字段.md` | 时间线日志的 47 个字段（契约，改字段先看这里） |
 | `docs/02-动作契约.md` | 调度动作 7 个 + `act_reason` 标签 |
-| `docs/03-链路与相机采集.md` | **怎么采集**：板端准备、自检、逐条采集、弱网注入、相机推流、故障排查 |
+| `docs/03-链路与相机采集.md` | 两条通路概览、链路采集的入口命令、相机推流（CamStream）与相机排障 |
 | `docs/04-预测器.md` | 预测器原理、指标口径、训练与结果解读 |
 | `docs/05-可视化面板.md` | 面板启动、页签说明、数据源 |
 | `docs/06-答辩要点.md` | 对比现有方案、创新点、预设问答 |
@@ -41,25 +43,29 @@
 | `logs/sample_frames.jsonl` | 合法样例日志 |
 | `traces/` | 采集产物（默认不入库） |
 
-历史方案（ESP32-S3 链路探针）已被 MP257 板端节点取代，相关代码已移除；需要时从 git 历史恢复。
+历史方案（ESP32-S3 链路探针）已被 STM32MP257 板端节点取代，相关代码已移除；需要时从 git 历史恢复。设备、地址、流程的约定和理由见 `docs/00-选型与修改说明.md`。
 
 ## 3. 三分钟跑通链路
 
 ```powershell
 pip install -r requirements.txt
 
-# 板端（SSH 登录后）：启动节点
+# 板端（SSH 登录后）：查地址、启动节点
+# ip -4 addr show wlan0
 # cd /home/root/patrolink && ./start.sh
 
-# 笔记本：一键自检，最后一行应为"链路已跑通"
-python tools\pc_collect.py doctor --board 192.168.137.110
+# 笔记本：地址不写死，先设一次环境变量（命令提示符里写成 set PATROLINK_BOARD=<板子IP>）
+$env:PATROLINK_BOARD="<板子IP>"
+
+# 一键自检，最后一行应为"链路已跑通"
+python tools\pc_collect.py doctor
 
 # 采一条：30 秒，带 4 Mbps 模拟码流
-python tools\pc_collect.py run --board 192.168.137.110 --label test --duration 30 --load 4mbps
+python tools\pc_collect.py run --label test --duration 30 --load 4mbps
 ```
 
 产物在 `traces/`：`probe_*.csv/.json`、`boardlink_*.csv`、`frames_sink_*.csv`、`manifest.csv`。
-完整流程（点位、注入、续采、判读）见 `docs/03-链路与相机采集.md`。
+每条命令也可以直接带 `--board <板子IP>`。完整流程（出发前检查、开机、自检、点位、注入、续采、判读、备份）见 `docs/实地采集流程.md`。
 
 ## 4. 训练与面板
 
@@ -78,6 +84,9 @@ streamlit run panel\app.py        # http://localhost:8501
 
 - **契约优先**：改字段要同步 `schema/timeline.fields.json`、`docs/01-日志字段.md`、`logs/sample_frames.jsonl`，升版本号，并跑 `python scripts/check_contract.py` 与 `python scripts/validate_log.py logs/sample_frames.jsonl --strict`。
 - **数据**：真实链路实测为主；`tc netem` 注入用于扩增与对照；合成数据只用于跑通流程，不作为实验证据。
+- **设备**：板端为 STM32MP257，节点是 `tools/board_node.py`；ESP32-S3 探针是已移除的历史方案。
+- **地址**：文档和代码里不写死设备 IP，每次开机后查出来，用 `--board` 或环境变量 `PATROLINK_BOARD` 传入。
+- **流程**：链路采集以 `docs/实地采集流程.md` 为准，计划是 `plans/collect_plan_onsite.json`；要改流程先改手册，再改其他文档。
 - **分支**：功能改动走 feature 分支 + PR；CI 必须绿（契约、日志、脚本语法、面板冒烟、RTP 监控、链路采集回环）。
 - **环境**：Python 3.10+；只有 `scripts/` 三个脚本零依赖；文件统一 UTF-8。
 
