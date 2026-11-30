@@ -17,8 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema" / "timeline.fields.json"
-LOG_DOC = ROOT / "docs" / "log-contract.md"
-ACT_DOC = ROOT / "docs" / "action-contract.md"
+LOG_DOC = ROOT / "docs" / "01-日志字段.md"
+ACT_DOC = ROOT / "docs" / "02-动作契约.md"
 
 
 def main() -> int:
@@ -45,7 +45,7 @@ def main() -> int:
     # 2) 版本号一致
     m = re.search(r"log contract v(\d+\.\d+)", doc_text)
     if not m:
-        problems.append("docs/log-contract.md 标题里找不到 'log contract vX.Y'")
+        problems.append("docs/01-日志字段.md 标题里找不到 'log contract vX.Y'")
     elif m.group(1) != version:
         problems.append(f"版本不一致：文档 v{m.group(1)}，schema v{version}")
 

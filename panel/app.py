@@ -44,7 +44,9 @@ def list_traces(traces_dir: str):
     d = Path(traces_dir)
     if not d.is_dir():
         return []
-    files = sorted(p for p in d.glob("*.csv") if p.name != "manifest.csv")
+    files = sorted(p for p in d.glob("*.csv")
+                   if p.name != "manifest.csv"
+                   and not p.name.startswith(("boardlink_", "frames_sink_")))
     return [str(p) for p in files]
 
 
@@ -354,8 +356,8 @@ with tabs[0]:
         st.warning("当前显示的是**合成演示数据**（traces/demo）——只用于预览面板；"
                    "真实数据放进 traces/ 后会自动切换。")
     if not trace_files:
-        st.info("还没有采集数据。先按 `docs/collect_playbook.md` 跑：\n\n"
-                "`python pc/collect_dataset.py --host <ESP32-IP>`")
+        st.info("还没有采集数据。先按 `docs/03-链路与相机采集.md` 跑：\n\n"
+                "`python tools/pc_collect.py run --board <板子IP>`")
     else:
         names = [Path(f).stem for f in trace_files]
         sel = st.selectbox("选择一条 trace", range(len(names)),
