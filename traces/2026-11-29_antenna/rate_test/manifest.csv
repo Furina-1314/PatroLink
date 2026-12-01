@@ -1,0 +1,7 @@
+started_at,label,csv,json,duration_s,distance_m,obstacle,channel,hotspot,inject,note,sent,received,loss_rate,rtt_median,rtt_p95,rssi_median
+2026-11-29T11:40:04,final_00,probe_final_00_20261129_114004.csv,probe_final_00_20261129_114004.json,10.0,,none,,laptop,,,201,198,0.0149,1.99,31.43,-40.0
+2026-11-29T11:40:16,final_01,probe_final_01_20261129_114016.csv,probe_final_01_20261129_114016.json,10.0,,none,,laptop,,,204,195,0.0441,3.44,60.16,-46.0
+2026-11-29T11:40:28,final_02,probe_final_02_20261129_114028.csv,probe_final_02_20261129_114028.json,10.0,,none,,laptop,,,210,210,0.0,3.46,32.63,-44.0
+2026-11-29T11:40:41,final_03,probe_final_03_20261129_114041.csv,probe_final_03_20261129_114041.json,10.0,,none,,laptop,,,220,220,0.0,7.94,37.33,-44.0
+2026-11-29T11:40:54,final_04,probe_final_04_20261129_114054.csv,probe_final_04_20261129_114054.json,10.0,,none,,laptop,,,230,230,0.0,10.71,33.28,-43.0
+2026-11-29T11:41:08,final_05,probe_final_05_20261129_114108.csv,probe_final_05_20261129_114108.json,10.0,,none,,laptop,,,201,196,0.0249,11.47,84.81,-42.0

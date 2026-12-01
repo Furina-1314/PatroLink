@@ -1,0 +1,103 @@
+{
+  "host": "192.168.137.110",
+  "label": "inject_delay",
+  "hz": 20.0,
+  "duration_s": 300.0,
+  "started_at": "2026-11-30T21:30:55",
+  "dataset": {
+    "distance_m": 5,
+    "obstacle": "none",
+    "channel": 11,
+    "device": null,
+    "hotspot": "pc",
+    "note": "Clumsy 注入：150 ms 延迟 + 30 ms 抖动。Clumsy 未安装时改用板端注入：板端串口执行 tc qdisc add dev wlan0 root netem delay 150ms 30ms，本条结束后 tc qdisc del dev wlan0 root",
+    "inject": {
+      "tool": "Clumsy",
+      "delay_ms": 150,
+      "loss_pct": 0,
+      "jitter_ms": 30
+    },
+    "route": null,
+    "direction": null,
+    "speed_mps": null
+  },
+  "summary": {
+    "sent": 6102,
+    "received": 5876,
+    "loss_rate": 0.037,
+    "late_replies": 190,
+    "dl_lost_total": 0,
+    "rtt_ms": {
+      "median": 155.31,
+      "p95": 182.7,
+      "min": 122.45,
+      "max": 199.6,
+      "jitter_median": 17.86
+    },
+    "rssi_dbm": {
+      "median": -46.0,
+      "min": -49.0,
+      "max": -44.0
+    },
+    "send_gap_ms": {
+      "median": 50.0,
+      "p99": 56.71,
+      "off_cadence_share": 0.0272
+    }
+  },
+  "load": {
+    "kb": 1.1640625,
+    "fps": 416.6666666666667,
+    "mbps": 4.0,
+    "laptop": {
+      "frames_seen": 125077,
+      "complete": 125077,
+      "complete_rate": 1.0,
+      "frag_lost": 0,
+      "bytes_recv": 150092400,
+      "bytes_complete": 150092400,
+      "span_ms_median": 0.0,
+      "span_ms_p95": 0.0
+    },
+    "board": {
+      "frames_sent": 125077,
+      "frames_acked": 125002,
+      "n_frag": 1,
+      "wire_mbps": 4.0,
+      "burst_ms_median": 0.046,
+      "burst_ms_p95": 0.097,
+      "send_fail": 0,
+      "dropped_test": 0,
+      "ack_ms_median": 158.29,
+      "ack_ms_p95": 187.25
+    }
+  },
+  "node": {
+    "hostname": "ATK-DLMP257",
+    "system": "Linux-6.6.48-aarch64-with-glibc2.39",
+    "python": "3.12.4",
+    "has_rssi": true,
+    "link_source": "接口 wlan0",
+    "kernel_ts": true,
+    "time_ms": 1796045455285
+  },
+  "interrupted": false,
+  "counts": {
+    "laptop_sent": 6102,
+    "laptop_send_fail": 0,
+    "laptop_replies_received": 6066,
+    "laptop_unmatched": 0,
+    "laptop_max_stall_ms": 12,
+    "board": {
+      "probe_req": 6102,
+      "probe_rsp": 6102,
+      "probe_send_fail": 0,
+      "probe_max_stall_ms": 691
+    }
+  },
+  "clock_offset_s": null,
+  "rtt_median": 155.31,
+  "rtt_p95": 182.7,
+  "rssi_median": -46.0,
+  "jitter_median": 17.86
+}

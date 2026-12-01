@@ -1,0 +1,195 @@
+{
+  "split": "time",
+  "folds": [
+    {
+      "fold": "probe_selftest_mix3_20261129_200747.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 143,
+          "pos_rate": 0.3077,
+          "auc": 0.5309,
+          "pr_auc": 0.4438,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 0.25,
+          "confusion": {
+            "tn": 99,
+            "fp": 0,
+            "fn": 44,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 143,
+          "pos_rate": 0.3077,
+          "auc": 0.9532,
+          "pr_auc": 0.826,
+          "threshold": 0.5,
+          "f1": 0.88,
+          "precision": 0.7857,
+          "recall": 1.0,
+          "recall_at_fpr10": 0.9773,
+          "confusion": {
+            "tn": 87,
+            "fp": 12,
+            "fn": 0,
+            "tp": 44
+          },
+          "alarms_per_min": 0.0
+        }
+      },
+      "logreg": {
+        "n": 143,
+        "pos_rate": 0.3077,
+        "auc": 0.9816,
+        "pr_auc": 0.9581,
+        "threshold": 0.2399,
+        "f1": 0.4706,
+        "precision": 0.3077,
+        "recall": 1.0,
+        "recall_at_fpr10": 0.9773,
+        "confusion": {
+          "tn": 0,
+          "fp": 99,
+          "fn": 0,
+          "tp": 44
+        },
+        "quiet": false,
+        "alarms_per_min": 0.0
+      },
+      "hgb": {
+        "n": 143,
+        "pos_rate": 0.3077,
+        "auc": 0.7367,
+        "pr_auc": 0.6169,
+        "threshold": 0.5132,
+        "f1": 0.4809,
+        "precision": 0.3165,
+        "recall": 1.0,
+        "recall_at_fpr10": 0.4545,
+        "confusion": {
+          "tn": 4,
+          "fp": 95,
+          "fn": 0,
+          "tp": 44
+        },
+        "quiet": false,
+        "alarms_per_min": 2.11
+      }
+    },
+    {
+      "fold": "probe_selftest_mix4_20261129_200941.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 142,
+          "pos_rate": 0.0,
+          "auc": null,
+          "pr_auc": null,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": NaN,
+          "confusion": {
+            "tn": 142,
+            "fp": 0,
+            "fn": 0,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 142,
+          "pos_rate": 0.0,
+          "auc": null,
+          "pr_auc": null,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": NaN,
+          "confusion": {
+            "tn": 135,
+            "fp": 7,
+            "fn": 0,
+            "tp": 0
+          },
+          "alarms_per_min": 2.13
+        }
+      },
+      "logreg": {
+        "n": 142,
+        "pos_rate": 0.0,
+        "auc": null,
+        "pr_auc": null,
+        "threshold": 0.4395,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "recall_at_fpr10": NaN,
+        "confusion": {
+          "tn": 8,
+          "fp": 134,
+          "fn": 0,
+          "tp": 0
+        },
+        "quiet": true,
+        "alarms_per_min": 6.38
+      },
+      "hgb": {
+        "n": 142,
+        "pos_rate": 0.0,
+        "auc": null,
+        "pr_auc": null,
+        "threshold": 0.4033,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "recall_at_fpr10": NaN,
+        "confusion": {
+          "tn": 4,
+          "fp": 138,
+          "fn": 0,
+          "tp": 0
+        },
+        "quiet": true,
+        "alarms_per_min": 8.51
+      }
+    }
+  ],
+  "models": {
+    "persistence": {
+      "auc_mean": 0.5309,
+      "f1_mean": 0.0,
+      "recall_mean": 0.0,
+      "pr_auc_mean": 0.4438,
+      "positive_rate_mean": 0.3077
+    },
+    "rule": {
+      "auc_mean": 0.9532,
+      "f1_mean": 0.88,
+      "recall_mean": 1.0,
+      "pr_auc_mean": 0.826,
+      "positive_rate_mean": 0.3077
+    },
+    "logreg": {
+      "auc_mean": 0.9816,
+      "f1_mean": 0.4706,
+      "recall_mean": 1.0,
+      "pr_auc_mean": 0.9581,
+      "positive_rate_mean": 0.3077
+    },
+    "hgb": {
+      "auc_mean": 0.7367,
+      "f1_mean": 0.4809,
+      "recall_mean": 1.0,
+      "pr_auc_mean": 0.6169,
+      "positive_rate_mean": 0.3077
+    }
+  }
+}

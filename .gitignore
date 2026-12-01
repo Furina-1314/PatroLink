@@ -14,10 +14,11 @@ venv/
 .DS_Store
 Thumbs.db
 
-# ---- 本地数据与产物（不入库）----
+# ---- 数据与产物 ----
 data/
 results/
-traces/
+traces/*.bak
+traces/demo/
 captures/
 ml/artifacts/
 *.parquet
