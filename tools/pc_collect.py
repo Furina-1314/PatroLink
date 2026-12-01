@@ -417,13 +417,15 @@ def countdown(n):
     print("  开始！", flush=True)
 
 
-def progress_line(rows, sink, elapsed):
+def progress_line(rows, sink, elapsed, down_s=None):
     if not rows:
         return "  [%4.0fs] 等待第一个探测包……" % elapsed
     s = summarize(rows)
     line = "  [%4.0fs] 探测 收 %d/%d 丢 %.1f%% ｜ RTT 中位 %s ms ｜ RSSI %s" % (
         elapsed, s["received"], s["sent"], 100 * s["loss_rate"], s["rtt_ms"]["median"],
         "空" if s["rssi_dbm"]["median"] is None else "%s dBm" % s["rssi_dbm"]["median"])
+    if down_s is not None:
+        line += " ｜ ⚠ 断连中 %ds" % down_s
     if sink is not None:
         line += " ｜ 帧 完整 %d/%d" % (sink.n_ok, sink.n_frames)
     return line
@@ -515,17 +517,43 @@ def run_trace(host, spec, args):
         countdown(spec.get("countdown", args.countdown))
         probe.start()
         t0, t_print = time.perf_counter(), time.perf_counter()
+        # 断连提示：以“收到回包的个数”为准——3 秒一个回包都没有就报断开，之后只要再来一个就报恢复。
+        # 回包个数在接收线程里即时更新，不受“丢包要等 1 秒才记账”的影响。响一声提示，走动的人不用盯屏幕。
+        last_reply_n, last_reply_t = None, None    # 上次看到回包时的计数与时刻
+        down_told, down_since = False, None
         while time.perf_counter() - t0 < duration:
             time.sleep(min(0.5, max(0.05, duration - (time.perf_counter() - t0))))
-            if args.progress > 0 and time.perf_counter() - t_print >= args.progress:
-                t_print = time.perf_counter()
-                print(progress_line(probe.rows(), sink, time.perf_counter() - t0), flush=True)
+            now = time.perf_counter()
+            stamp = datetime.now().strftime("%H:%M:%S")
+            n = probe.n_replies
+            if last_reply_n is None:
+                if n:
+                    last_reply_n, last_reply_t = n, now
+            elif n > last_reply_n:
+                if down_told:
+                    print('  ✔ [%s] 链路恢复（断连约 %d 秒）' % (stamp, round(now - last_reply_t)), flush=True)
+                    down_told, down_since = False, None
+                last_reply_n, last_reply_t = n, now
+            elif now - last_reply_t >= 3.0:
+                if not down_told:
+                    print('  ⚠ [%s] 已 %d 秒没有任何回包，链路断开' % (stamp, round(now - last_reply_t)), flush=True)
+                    down_told = True
+                    down_since = last_reply_t
+            if args.progress > 0 and now - t_print >= args.progress:
+                t_print = now
+                print(progress_line(probe.rows(), sink, now - t0,
+                                    round(now - down_since) if down_since is not None else None), flush=True)
     except KeyboardInterrupt:
         interrupted = True
         print("\n  已中断。")
     node_frames = None
     if sink:
-        node_frames = (board.call("frames", on=False, timeout=30) or {}).get("frames")   # 先停帧；板子写完日志才回复，多等一会
+        if board.call("hello", tries=1, timeout=2) is None:
+            # 板子不可达时，30 秒超时 × 3 次重试的停止指令会把收尾卡住近一分半（outage_far 实测如此）
+            print("  ⚠ 板子现在不可达：跳过“停止码流”指令直接收尾；探测数据不受影响，"
+                  "板端会在下一条开始收帧时重置。", flush=True)
+        else:
+            node_frames = (board.call("frames", on=False, timeout=30) or {}).get("frames")   # 先停帧；板子写完日志才回复，多等一会
     probe.stop()
     if sink:
         time.sleep(0.8)                        # 等没收齐的帧被记为不完整
