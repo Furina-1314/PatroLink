@@ -14,8 +14,7 @@ venv/
 .DS_Store
 Thumbs.db
 
-# ---- 本地数据与产物（不入库）----
-data/
+# ---- 采集输出与产物（不入库；正式数据集在 data/ 入库）----
 results/
 traces/
 captures/

@@ -1,0 +1,98 @@
+{
+  "host": "192.168.137.110",
+  "label": "demo2",
+  "hz": 20.0,
+  "duration_s": 36.0,
+  "started_at": "2026-11-29T11:24:45",
+  "dataset": {
+    "distance_m": null,
+    "obstacle": "none",
+    "channel": null,
+    "device": null,
+    "hotspot": "laptop",
+    "note": "",
+    "inject": null,
+    "route": "",
+    "direction": "",
+    "speed_mps": null
+  },
+  "summary": {
+    "sent": 733,
+    "received": 692,
+    "loss_rate": 0.0559,
+    "late_replies": 3,
+    "dl_lost_total": 0,
+    "rtt_ms": {
+      "median": 7.7,
+      "p95": 141.31,
+      "min": 1.24,
+      "max": 182.28,
+      "jitter_median": 8.9
+    },
+    "rssi_dbm": {
+      "median": -44.0,
+      "min": -44.0,
+      "max": -34.0
+    },
+    "send_gap_ms": {
+      "median": 50.0,
+      "p99": 53.81,
+      "off_cadence_share": 0.0191
+    }
+  },
+  "load": {
+    "kb": 1.1640625,
+    "fps": 416.6666666666667,
+    "mbps": 4.0,
+    "laptop": {
+      "frames_seen": 14044,
+      "complete": 14044,
+      "complete_rate": 1.0,
+      "frag_lost": 0,
+      "bytes_recv": 16852800,
+      "bytes_complete": 16852800,
+      "span_ms_median": 0.0,
+      "span_ms_p95": 0.0
+    },
+    "board": {
+      "frames_sent": 15006,
+      "frames_acked": 14041,
+      "n_frag": 1,
+      "wire_mbps": 4.0,
+      "burst_ms_median": 0.07,
+      "burst_ms_p95": 0.15,
+      "send_fail": 0,
+      "dropped_test": 0,
+      "ack_ms_median": 12.14,
+      "ack_ms_p95": 143.03
+    }
+  },
+  "node": {
+    "hostname": "ATK-DLMP257",
+    "system": "Linux-6.6.48-aarch64-with-glibc2.39",
+    "python": "3.12.4",
+    "has_rssi": true,
+    "link_source": "接口 wlan0",
+    "kernel_ts": true,
+    "time_ms": 1795922685670
+  },
+  "interrupted": false,
+  "counts": {
+    "laptop_sent": 733,
+    "laptop_send_fail": 0,
+    "laptop_replies_received": 695,
+    "laptop_unmatched": 0,
+    "laptop_max_stall_ms": 3,
+    "board": {
+      "probe_req": 3446,
+      "probe_rsp": 3446,
+      "probe_send_fail": 0,
+      "probe_max_stall_ms": 1
+    }
+  },
+  "clock_offset_s": null,
+  "rtt_median": 7.7,
+  "rtt_p95": 141.31,
+  "rssi_median": -44.0,
+  "jitter_median": 8.9
+}

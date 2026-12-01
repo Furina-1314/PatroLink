@@ -1,0 +1,82 @@
+{
+  "host": "192.168.137.110",
+  "label": "outage_far",
+  "hz": 20.0,
+  "duration_s": 300.0,
+  "started_at": "2026-11-30T21:07:10",
+  "dataset": {
+    "distance_m": 20,
+    "obstacle": "wall",
+    "channel": 11,
+    "device": null,
+    "hotspot": "pc",
+    "note": "提着笔记本从板子旁边往外走，走到断连再走回来；断连时刻在数据里能看到，不用手记",
+    "inject": null,
+    "route": null,
+    "direction": null,
+    "speed_mps": null
+  },
+  "summary": {
+    "sent": 7801,
+    "received": 549,
+    "loss_rate": 0.9296,
+    "late_replies": 28,
+    "dl_lost_total": 0,
+    "rtt_ms": {
+      "median": 3.97,
+      "p95": 34.76,
+      "min": 1.28,
+      "max": 197.34,
+      "jitter_median": 2.1
+    },
+    "rssi_dbm": {
+      "median": -58.0,
+      "min": -72.0,
+      "max": -35.0
+    },
+    "send_gap_ms": {
+      "median": 50.0,
+      "p99": 55.57,
+      "off_cadence_share": 0.0209
+    }
+  },
+  "load": {
+    "kb": 1.1640625,
+    "fps": 416.6666666666667,
+    "mbps": 4.0,
+    "laptop": {
+      "frames_seen": 13443,
+      "complete": 13443,
+      "complete_rate": 1.0,
+      "frag_lost": 0,
+      "bytes_recv": 16131600,
+      "bytes_complete": 16131600,
+      "span_ms_median": 0.0,
+      "span_ms_p95": 0.0
+    },
+    "board": null
+  },
+  "node": {
+    "hostname": "ATK-DLMP257",
+    "system": "Linux-6.6.48-aarch64-with-glibc2.39",
+    "python": "3.12.4",
+    "has_rssi": true,
+    "link_source": "接口 wlan0",
+    "kernel_ts": true,
+    "time_ms": 1796044030296
+  },
+  "interrupted": false,
+  "counts": {
+    "laptop_sent": 7801,
+    "laptop_send_fail": 0,
+    "laptop_replies_received": 577,
+    "laptop_unmatched": 0,
+    "laptop_max_stall_ms": 9,
+    "board": {}
+  },
+  "clock_offset_s": null,
+  "rtt_median": 3.97,
+  "rtt_p95": 34.76,
+  "rssi_median": -58.0,
+  "jitter_median": 2.1
+}

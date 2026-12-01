@@ -32,7 +32,7 @@
 | `tools/panel_smoke.py` | 面板冒烟测试（CI 用） |
 | `tools/board_start.sh` / `board_stop.sh` / `patrolink-node.service` | 板端节点启停与开机自启 |
 | `plans/collect_plan_onsite.json` | 实地采集计划：11 条、约 63 分钟 |
-| `ml/build_dataset.py` | 把 `traces/probe_*.csv` 切成 2 s 窗口样本 |
+| `ml/build_dataset.py` | 把 `data/probe_*.csv` 切成 2 s 窗口样本 |
 | `ml/train_predictor.py` | 训练 + 评估（留一 trace / 时间划分） |
 | `ml/make_demo_traces.py` | 合成演示数据（只用于跑通流程） |
 | `panel/app.py` | Streamlit 面板：采集回放 / 模型评估 / 数据总览 |
@@ -41,7 +41,8 @@
 | `scripts/read_log.py` | 读取日志示例 |
 | `schema/timeline.fields.json` | 字段契约的机器可读版本 |
 | `logs/sample_frames.jsonl` | 合法样例日志 |
-| `traces/` | 采集产物（默认不入库） |
+| `traces/` | 采集输出（不入库），确认质量后把保留条目移入 `data/` |
+| `data/` | **入库的正式采集数据集**：12 条正式 trace、台账 `manifest.csv` 与质量说明（`data/README.md`） |
 
 历史方案（ESP32-S3 链路探针）已被 STM32MP257 板端节点取代，相关代码已移除；需要时从 git 历史恢复。设备、地址、流程的约定和理由见 `docs/00-选型与修改说明.md`。
 
@@ -64,14 +65,14 @@ python tools\pc_collect.py doctor
 python tools\pc_collect.py run --label test --duration 30 --load 4mbps
 ```
 
-产物在 `traces/`：`probe_*.csv/.json`、`boardlink_*.csv`、`frames_sink_*.csv`、`manifest.csv`。
+产物在 `traces/`：`probe_*.csv/.json`、`boardlink_*.csv`、`frames_sink_*.csv`、`manifest.csv`；确认质量后移入 `data/` 入库。
 每条命令也可以直接带 `--board <板子IP>`。完整流程（出发前检查、开机、自检、点位、注入、续采、判读、备份）见 `docs/实地采集流程.md`。
 
 ## 4. 训练与面板
 
 ```powershell
-# 训练（需要 traces/ 里有真实数据）
-python ml\build_dataset.py --traces "traces/probe_*.csv" --out ml\artifacts\dataset.csv
+# 训练（正式数据集在 data/；traces/ 里新采的数据确认质量后移入 data/）
+python ml\build_dataset.py --traces "data/probe_*.csv" --out ml\artifacts\dataset.csv
 python ml\train_predictor.py --data ml\artifacts\dataset.csv --split trace --out ml\artifacts\trace
 
 # 面板
@@ -94,7 +95,7 @@ streamlit run panel\app.py        # http://localhost:8501
 
 | 周次 | 内容 | 产出 |
 |---|---|---|
-| W1 | 实地采集 11 条 + `netem` 注入 | `traces/` 全套 trace |
+| W1 | 实地采集 11 条 + `netem` 注入 | `data/` 全套 trace |
 | W2 | 日志 v0.2 接入链路/帧字段 | 一回合日志通过校验 |
 | W3 | 实测数据重训预测器 | AUC / 提前量 / 误报报告 |
 | W4 | 调度器（规则 + 一步前瞻 + 滞回） | 三策略可运行 |
