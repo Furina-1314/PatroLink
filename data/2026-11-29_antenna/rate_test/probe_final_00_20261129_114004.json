@@ -1,0 +1,72 @@
+{
+  "host": "192.168.137.110",
+  "label": "final_00",
+  "hz": 20.0,
+  "duration_s": 10.0,
+  "started_at": "2026-11-29T11:40:04",
+  "dataset": {
+    "distance_m": null,
+    "obstacle": "none",
+    "channel": null,
+    "device": null,
+    "hotspot": "laptop",
+    "note": "",
+    "inject": null,
+    "route": "",
+    "direction": "",
+    "speed_mps": null
+  },
+  "summary": {
+    "sent": 201,
+    "received": 198,
+    "loss_rate": 0.0149,
+    "late_replies": 2,
+    "dl_lost_total": 0,
+    "rtt_ms": {
+      "median": 1.99,
+      "p95": 31.43,
+      "min": 1.38,
+      "max": 150.91,
+      "jitter_median": 8.6
+    },
+    "rssi_dbm": {
+      "median": -40.0,
+      "min": -43.0,
+      "max": -40.0
+    },
+    "send_gap_ms": {
+      "median": 50.0,
+      "p99": 50.04,
+      "off_cadence_share": 0.0
+    }
+  },
+  "load": null,
+  "node": {
+    "hostname": "ATK-DLMP257",
+    "system": "Linux-6.6.48-aarch64-with-glibc2.39",
+    "python": "3.12.4",
+    "has_rssi": true,
+    "link_source": "接口 wlan0",
+    "kernel_ts": true,
+    "time_ms": 1795923604760
+  },
+  "interrupted": false,
+  "counts": {
+    "laptop_sent": 201,
+    "laptop_send_fail": 0,
+    "laptop_replies_received": 200,
+    "laptop_unmatched": 0,
+    "laptop_max_stall_ms": 2,
+    "board": {
+      "probe_req": 3647,
+      "probe_rsp": 3647,
+      "probe_send_fail": 0,
+      "probe_max_stall_ms": 4
+    }
+  },
+  "clock_offset_s": null,
+  "rtt_median": 1.99,
+  "rtt_p95": 31.43,
+  "rssi_median": -40.0,
+  "jitter_median": 8.6
+}

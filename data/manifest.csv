@@ -1,0 +1,13 @@
+started_at,label,csv,json,duration_s,distance_m,obstacle,channel,hotspot,inject,note,sent,received,loss_rate,rtt_median,rtt_p95,rssi_median
+2026-11-29T19:21:29,A_1,probe_A_1_20261129_192129.csv,probe_A_1_20261129_192129.json,60.0,,none,,laptop,,,1219,1219,0.0,2.48,6.57,-29.0
+2026-11-30T19:59:29,good_desk,probe_good_desk_20261130_195929.csv,probe_good_desk_20261130_195929.json,480.0,1,none,11,pc,,板子固定不动；笔记本放在桌边，离板子约 1 米，中间不遮挡,9752,9692,0.0062,3.17,12.88,-47.0
+2026-11-30T20:30:10,good_desk_2,probe_good_desk_2_20261130_203010.csv,probe_good_desk_2_20261130_203010.json,480.0,1,none,11,pc,,同场景第二次，用于误报评估,9750,9726,0.0025,3.34,12.73,-49.0
+2026-11-30T20:40:41,good_3m_open,probe_good_3m_open_20261130_204041.csv,probe_good_3m_open_20261130_204041.json,180.0,3,none,11,,,补充点位：笔记本移到同一房间内离板子约 3 米处，中间无遮挡；笔记本朝向保持一致,3658,3656,0.0005,3.34,11.35,-49.0
+2026-11-30T20:47:03,good_corner,probe_good_corner_20261130_204703.csv,probe_good_corner_20261130_204703.json,180.0,4,none,11,,,补充点位：笔记本移到房间另一头或窗边，中间仍然无遮挡,3658,3654,0.0011,3.79,15.31,-53.0
+2026-11-30T20:53:58,person_3m,probe_person_3m_20261130_205358.csv,probe_person_3m_20261130_205358.json,300.0,3,person,11,pc,,一名同学在板子与电脑之间来回走动,6097,6087,0.0016,3.35,10.34,-45.0
+2026-11-30T21:07:10,outage_far,probe_outage_far_20261130_210710.csv,probe_outage_far_20261130_210710.json,300.0,20,wall,11,pc,,提着笔记本从板子旁边往外走，走到断连再走回来；断连时刻在数据里能看到，不用手记,7801,549,0.9296,3.97,34.76,-58.0
+2026-11-30T21:30:55,inject_delay,probe_inject_delay_20261130_213055.csv,probe_inject_delay_20261130_213055.json,300.0,5,none,11,pc,"{""tool"": ""Clumsy"", ""delay_ms"": 150, ""loss_pct"": 0, ""jitter_ms"": 30}",Clumsy 注入：150 ms 延迟 + 30 ms 抖动。Clumsy 未安装时改用板端注入：板端串口执行 tc qdisc add dev wlan0 root netem delay 150ms 30ms，本条结束后 tc qdisc del dev wlan0 root,6102,5876,0.037,155.31,182.7,-46.0
+2026-11-30T21:36:57,inject_loss,probe_inject_loss_20261130_213657.csv,probe_inject_loss_20261130_213657.json,300.0,5,none,11,pc,"{""tool"": ""Clumsy"", ""delay_ms"": 0, ""loss_pct"": 10, ""jitter_ms"": 0}",Clumsy 注入：10% 丢包。Clumsy 未安装时改用板端注入：板端串口执行 tc qdisc add dev wlan0 root netem loss 10%，本条结束后 tc qdisc del dev wlan0 root,6095,5482,0.1006,3.52,12.2,-47.0
+2026-11-30T22:02:06,wall_5m,probe_wall_5m_20261130_220206.csv,probe_wall_5m_20261130_220206.json,480.0,5,wall,11,pc,,笔记本移到约 5 米外、隔一堵墙的地方；板子与电脑之间不要有人走动,9757,9327,0.0441,7.67,72.23,-76.0
+2026-11-30T22:10:28,wall_5m_2,probe_wall_5m_2_20261130_221028.csv,probe_wall_5m_2_20261130_221028.json,480.0,5,wall,11,pc,,同场景第二次，注意保持位置一致,9757,9657,0.0102,5.68,33.76,-75.0
+2026-11-30T22:20:35,far_corridor,probe_far_corridor_20261130_222035.csv,probe_far_corridor_20261130_222035.json,300.0,15,wall+door,11,pc,,笔记本移到楼道尽头（约 15 米），关一扇门,6099,6092,0.0011,3.64,15.65,-71.0
