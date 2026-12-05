@@ -1,0 +1,98 @@
+{
+  "host": "192.168.137.110",
+  "label": "outage_far",
+  "hz": 20.0,
+  "duration_s": 300.0,
+  "started_at": "2026-12-04T23:42:11",
+  "dataset": {
+    "distance_m": 20,
+    "obstacle": "wall",
+    "channel": 11,
+    "device": null,
+    "hotspot": "pc",
+    "note": "按回车，倒计时结束后提着笔记本往外走；听到/看到“链路断开”后在远处停 30–60 秒再往回走，听到/看到“链路恢复”后回到座位，让恢复后的链路再录 30–60 秒",
+    "inject": null,
+    "route": null,
+    "direction": null,
+    "speed_mps": null
+  },
+  "summary": {
+    "sent": 6091,
+    "received": 3445,
+    "loss_rate": 0.4344,
+    "late_replies": 223,
+    "dl_lost_total": 2251,
+    "rtt_ms": {
+      "median": 4.12,
+      "p95": 84.93,
+      "min": 1.26,
+      "max": 198.02,
+      "jitter_median": 1.95
+    },
+    "rssi_dbm": {
+      "median": -66.0,
+      "min": -99.0,
+      "max": -42.0
+    },
+    "send_gap_ms": {
+      "median": 50.0,
+      "p99": 61.31,
+      "off_cadence_share": 0.0415
+    }
+  },
+  "load": {
+    "kb": 1.1640625,
+    "fps": 416.6666666666667,
+    "mbps": 4.0,
+    "laptop": {
+      "frames_seen": 74198,
+      "complete": 74198,
+      "complete_rate": 1.0,
+      "frag_lost": 0,
+      "bytes_recv": 89037600,
+      "bytes_complete": 89037600,
+      "span_ms_median": 0.0,
+      "span_ms_p95": 0.0
+    },
+    "board": {
+      "frames_sent": 127097,
+      "frames_acked": 71509,
+      "n_frag": 1,
+      "wire_mbps": 4.0,
+      "burst_ms_median": 0.062,
+      "burst_ms_p95": 0.133,
+      "send_fail": 32059,
+      "dropped_test": 0,
+      "ack_ms_median": 5.01,
+      "ack_ms_p95": 206.19
+    }
+  },
+  "node": {
+    "hostname": "ATK-DLMP257",
+    "system": "Linux-6.6.48-aarch64-with-glibc2.39",
+    "python": "3.12.4",
+    "has_rssi": true,
+    "link_source": "接口 wlan0",
+    "kernel_ts": true,
+    "time_ms": 1796398931570
+  },
+  "interrupted": false,
+  "counts": {
+    "laptop_sent": 6091,
+    "laptop_send_fail": 0,
+    "laptop_replies_received": 3727,
+    "laptop_unmatched": 59,
+    "laptop_max_stall_ms": 33,
+    "board": {
+      "probe_req": 3840,
+      "probe_rsp": 3840,
+      "probe_send_fail": 0,
+      "probe_max_stall_ms": 130
+    }
+  },
+  "clock_offset_s": null,
+  "rtt_median": 4.12,
+  "rtt_p95": 84.93,
+  "rssi_median": -66.0,
+  "jitter_median": 1.95
+}
