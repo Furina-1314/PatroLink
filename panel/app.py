@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """PatroLink 可视化面板（Streamlit）。
 
-三个页签，对应"过程 → 成果 → 数据"：
+五个页签：
     1) 采集回放：一条 trace 的 RTT/RSSI/丢包曲线 + 恶化区间 + 模型预测概率 + 提前量
-    2) 模型评估：AUC/F1/误报/提前量对比（含基线）、ROC/PR、预测-真值时间序列
-    3) 数据总览：manifest 记账表、场景覆盖、缺失项提醒
-    4) 使用说明：演示时怎么点、怎么说
+    2) 时间线回放：读 timeline.jsonl，按 tick 画链路/预测/动作/耗时，回答"这一帧为何降级"
+    3) 模型评估：AUC/F1/误报/提前量对比（含基线）、ROC/PR、离线阈值扫描
+    4) 数据总览：manifest 记账表、场景覆盖、缺失项提醒
+    5) 使用说明：演示时怎么点、怎么说
 
 运行：
     pip install -r requirements.txt        # 含 streamlit / plotly
@@ -315,9 +316,98 @@ def fig_metric_bars(metrics: dict):
     return fig
 
 
+# ---------------------------------------------------------------- 时间线
+def timeline_files():
+    out = []
+    for name in ("logs", "runtime"):
+        d = ROOT / name
+        if d.is_dir():
+            out.extend(sorted(d.glob("*.jsonl")))
+    return [str(p) for p in out]
+
+
+@st.cache_data(show_spinner=False)
+def load_timeline(path_str: str) -> pd.DataFrame:
+    rows = []
+    for line in Path(path_str).read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return pd.DataFrame(rows)
+
+
+def timeline_ticks(df: pd.DataFrame) -> pd.DataFrame:
+    if df.empty:
+        return df
+    t = df[df["event"] == "tick"].copy() if "event" in df.columns else df.copy()
+    if "t_ms" in t.columns and len(t):
+        t["t_s"] = (pd.to_numeric(t["t_ms"], errors="coerce")
+                    - float(pd.to_numeric(t["t_ms"], errors="coerce").min())) / 1000.0
+    else:
+        t["t_s"] = np.arange(len(t), dtype=float)
+    return t.reset_index(drop=True)
+
+
+def fig_timeline(t: pd.DataFrame):
+    cols = set(t.columns)
+    fig = make_subplots(
+        rows=3, cols=1, shared_xaxes=True,
+        row_heights=[0.46, 0.28, 0.26], vertical_spacing=0.07,
+        specs=[[{"secondary_y": True}], [{}], [{}]],
+        subplot_titles=("链路 RTT 与预测概率", "单帧端到端耗时", "奖励 / 丢包"))
+    x = t["t_s"]
+    if "link_rtt_ms" in cols:
+        fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["link_rtt_ms"], errors="coerce"),
+                                 name="链路 RTT", line=dict(color=NAVY, width=1.6)),
+                      row=1, col=1)
+    if "pred_p_degrade_1s" in cols:
+        fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["pred_p_degrade_1s"], errors="coerce"),
+                                 name="P(恶化)", line=dict(color=ORANGE, width=1.6)),
+                      row=1, col=1, secondary_y=True)
+    if "act_name" in cols:
+        acts = t["act_name"].astype(str)
+        change = acts.ne(acts.shift(1))
+        for _, row in t[change].iterrows():
+            fig.add_vline(x=row["t_s"], line=dict(color=TEAL, dash="dot", width=1),
+                          row=1, col=1)
+    if "exec_t_total_ms" in cols:
+        fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["exec_t_total_ms"], errors="coerce"),
+                                 name="端到端耗时", line=dict(color=TEAL, width=1.6)),
+                      row=2, col=1)
+    elif "infer_time_ms" in cols:
+        fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["infer_time_ms"], errors="coerce"),
+                                 name="推理耗时", line=dict(color=TEAL, width=1.6)),
+                      row=2, col=1)
+    if "rw_total" in cols:
+        fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["rw_total"], errors="coerce"),
+                                 name="奖励 rw_total", line=dict(color=ORANGE, width=1.4)),
+                      row=3, col=1)
+    elif "link_loss_rate" in cols:
+        fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["link_loss_rate"], errors="coerce") * 100,
+                                 name="丢包率 (%)", line=dict(color=ORANGE, width=1.4)),
+                      row=3, col=1)
+    fig.update_yaxes(title_text="ms", row=1, col=1, secondary_y=False)
+    fig.update_yaxes(title_text="P", row=1, col=1, secondary_y=True, range=[-0.03, 1.05])
+    fig.update_xaxes(title_text="时间 (s)", row=3, col=1)
+    fig.update_layout(height=680, margin=dict(l=10, r=10, t=70, b=10),
+                      legend=dict(orientation="h", yanchor="top", y=-0.18),
+                      hovermode="x unified")
+    return fig
+
+
+def decision_table(t: pd.DataFrame) -> pd.DataFrame:
+    cols = [c for c in ("t_s", "frame_id", "act_name", "act_reason", "why",
+                        "pred_p_degrade_1s", "pred_risk", "exec_switched") if c in t.columns]
+    return t[cols] if cols else t
+
+
 # ---------------------------------------------------------------- UI
 st.title("PatroLink · 链路数据与预测面板")
-st.caption("采集回放 → 模型评估 → 数据总览。所有数字都来自本机 `traces/` 与 `ml/artifacts/`，不手工补数。")
+st.caption("采集回放 → 时间线回放 → 模型评估 → 数据总览。数据来自本机 `traces/`、`logs/`、`models/` 与 `analysis/`，不手工补数。")
 
 with st.sidebar:
     st.header("数据源")
@@ -337,6 +427,8 @@ with st.sidebar:
             using_demo = True
     st.metric("已采 trace", len(trace_files))
     model_dirs = artifact_dirs(Path(artifacts_root))
+    if not model_dirs and (ROOT / "models" / "model.joblib").is_file():
+        model_dirs = [ROOT / "models"]
     st.metric("已训练模型", len(model_dirs))
 
     model_dir = None
@@ -348,7 +440,7 @@ with st.sidebar:
     st.markdown("—")
     st.caption("提示：先把探针 CSV 放进 traces/，再跑 `ml/train_predictor.py`；两侧都有数据时面板最完整。")
 
-tabs = st.tabs(["采集回放", "模型评估", "数据总览", "使用说明"])
+tabs = st.tabs(["采集回放", "时间线回放", "模型评估", "数据总览", "使用说明"])
 
 # ---------------- Tab 1
 with tabs[0]:
@@ -408,8 +500,57 @@ with tabs[0]:
                 "- **再指橙线**：模型概率在背景之前抬头，说明它提前看到了；\n"
                 "- **最后指 RTT/RSSI**：恶化前 1–2 s，RTT 先抬、RSSI 先掉、丢包最后才来——这就是可用的前兆。")
 
-# ---------------- Tab 2
+# ---------------- Tab 2: 时间线回放
 with tabs[1]:
+    files = timeline_files()
+    if not files:
+        st.info("还没有时间线日志。闭环运行后会写 `logs/*.jsonl`；"
+                "现在可以先看 `logs/sample_frames.jsonl` 的格式。")
+    else:
+        names = [str(Path(f).relative_to(ROOT)) for f in files]
+        sel = st.selectbox("选择时间线日志", range(len(names)), format_func=lambda i: names[i])
+        raw = load_timeline(files[sel])
+        ticks = timeline_ticks(raw)
+        if ticks.empty:
+            st.warning("这份日志里没有 `event=tick` 的记录。")
+        else:
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("tick 数", len(ticks))
+            if "t_s" in ticks.columns and len(ticks) > 1:
+                c2.metric("时长", f"{ticks['t_s'].iloc[-1]:.1f} s")
+            if "act_name" in ticks.columns:
+                n_switch = int(ticks["act_name"].astype(str).ne(ticks["act_name"].astype(str).shift(1)).sum() - 1)
+                c3.metric("动作切换", max(0, n_switch))
+            if "pred_p_degrade_1s" in ticks.columns:
+                c4.metric("最高 P(恶化)", f"{pd.to_numeric(ticks['pred_p_degrade_1s'], errors='coerce').max():.2f}")
+
+            st.plotly_chart(fig_timeline(ticks), width="stretch")
+            st.caption("绿虚线 = 动作切换时刻；橙线 = 预测概率（右轴）。"
+                       "回答“为何降级”看下面的决策表和单 tick 详情。")
+
+            st.markdown("**决策记录**")
+            dec = decision_table(ticks)
+            if "act_name" in ticks.columns:
+                changed = ticks["act_name"].astype(str).ne(ticks["act_name"].astype(str).shift(1))
+                dec = dec[changed.values]
+            st.dataframe(dec, width="stretch", hide_index=True)
+
+            st.markdown("**单 tick 详情**")
+            idx = st.selectbox("选择 tick", range(len(ticks)),
+                               format_func=lambda i: f"t={ticks['t_s'].iloc[i]:.2f}s "
+                                                     f"frame={ticks.get('frame_id', pd.Series()).iloc[i] if 'frame_id' in ticks else '-'}")
+            row = ticks.iloc[idx]
+            info = json.loads(row.to_json())
+            st.json(info)
+            reason = row.get("act_reason") or row.get("why")
+            if reason:
+                st.info(f"这一刻选择 `{row.get('act_name')}` 的原因：{reason}")
+            else:
+                st.caption("这份日志没有 `act_reason/why` 字段（v0.1 帧级日志）；"
+                           "接入决策字段后，这里会显示“为什么降级”。")
+
+# ---------------- Tab 3: 模型评估
+with tabs[2]:
     if not model_dirs:
         st.info("还没有训练产物。先跑：\n\n"
                 "`python ml/build_dataset.py --traces \"traces/probe_*.csv\"`\n\n"
@@ -459,6 +600,32 @@ with tabs[1]:
                 else:
                     st.caption("本次划分没有静默 trace（建议下次采 2 条全程良好的）")
 
+            sweep_csv = ROOT / "analysis" / "threshold_sweep.csv"
+            scenario_csv = ROOT / "analysis" / "scenario_metrics.csv"
+            if sweep_csv.is_file():
+                st.markdown("---")
+                st.subheader("离线阈值扫描（`analysis/`）")
+                sw = pd.read_csv(sweep_csv)
+                sel_model = st.selectbox("扫描模型", sorted(sw["model"].unique()),
+                                         key="sweep_model")
+                sub = sw[sw["model"] == sel_model]
+                st.dataframe(sub, width="stretch", hide_index=True)
+                img = ROOT / "analysis" / "threshold_sweep.png"
+                if img.is_file():
+                    st.image(str(img), width="stretch")
+                rates = pd.to_numeric(sub["quiet_alarms_mean_per_min"], errors="coerce")
+                ok = sub[rates <= 0.5]
+                if not ok.empty:
+                    best = ok.sort_values("recall", ascending=False).iloc[0]
+                    st.success(
+                        f"建议阈值 {best['threshold']:.2f}：静默误报 "
+                        f"{best['quiet_alarms_mean_per_min']:.2f} 次/分，"
+                        f"召回 {best['recall']:.3f}，提前量中位 {best['lead_median_s']} s")
+                if scenario_csv.is_file():
+                    with st.expander("分场景指标（scenario_metrics.csv）"):
+                        st.dataframe(pd.read_csv(scenario_csv), width="stretch", hide_index=True)
+                st.caption("生成命令：`python ml/analyze_thresholds.py --data data --out analysis`")
+
             imgs = st.columns(2)
             for col, fname, title in ((imgs[0], "roc_pr.png", "ROC / PR 曲线"),
                                       (imgs[1], "timeseries.png", "预测概率 vs 真实恶化")):
@@ -470,8 +637,8 @@ with tabs[1]:
                     else:
                         st.caption("未生成该图（训练时加了 --no-plot？）")
 
-# ---------------- Tab 3
-with tabs[2]:
+# ---------------- Tab 4: 数据总览
+with tabs[3]:
     man = manifest_df(traces_dir)
     if not man.empty:
         st.subheader("采集记账表（manifest.csv）")
@@ -512,28 +679,29 @@ with tabs[2]:
         st.markdown(f"- 共 {len(trace_files)} 条，合计 {total_s/60:.1f} 分钟，{total_n} 个包；"
                     f"约 {total_n/20/0.2:.0f} 个滑窗样本（20 Hz、步长 0.2 s）")
 
-# ---------------- Tab 4
-with tabs[3]:
+# ---------------- Tab 5: 使用说明
+with tabs[4]:
     st.markdown(
         """
 ### 演示时怎么点（3 分钟版）
 
 1. **侧边栏**确认已采 trace 数、已训练模型数；
-2. **采集回放**：选 `wall_5m` → 看到 RTT 台阶 + 橙色恶化区间；
-   再选 `good_desk` → 曲线平稳、几乎没有橙色区间（对比出"位置真的影响链路"）；
-3. 选一条有预测叠加的 → 指橙色曲线在背景之前抬头 → 说"提前量 X 秒"；
-4. **模型评估**：指表格里 `hgb/logreg` 比 `rule` 的 F1/误报更好 → 说"不是拍脑袋调阈值"；
-5. **数据总览**：manifest 的 9 行 → 说"每条都有距离/遮挡/注入参数，可复现"。
+2. **采集回放**：选 `wall_5m` → RTT 台阶 + 橙色恶化区间；再选 `good_desk` → 曲线平稳（对比出"位置真的影响链路"）；
+3. **时间线回放**：选一条 `timeline.jsonl` → 绿虚线是动作切换，橙线是预测概率；看下方"决策记录"和"单 tick 详情"，
+   回答"**这一帧为什么降级**"（`act_reason` / `why`）；
+4. **模型评估**：看模型 vs 基线的 F1/误报，再看"离线阈值扫描"给出的建议阈值（0.50）——说明阈值不是拍脑袋；
+5. **数据总览**：manifest 的逐条记录与场景覆盖。
 
 ### 这个面板和最终系统什么关系
 
-- 现在：展示**链路数据 + 预测器**（Step 2a/4）；
-- 下一步：接入 `timeline.jsonl` 后，把"动作、奖励、决策解释"画成同样的时间线（Step 5/6）——
-  数据源从 `traces/probe_*.csv` 换成 `logs/*.jsonl`，曲线换成"每一帧的耗时分解 + 动作标记"。
+- 采集回放：链路 trace（`traces/probe_*.csv`）；
+- 时间线回放：闭环决策日志（`logs/*.jsonl`，字段契约见 `docs/01-日志字段.md`）；
+- 模型评估：`models/` + `analysis/` 的离线结果；
+- 数据总览：`manifest.csv`。
 
 ### 不做什么
 
 - 不手工补数：所有曲线都从 CSV/JSON 现算；
-- 不把面板做成装饰：每张图都对应一个可回答的问题（哪条链路、什么时候恶化、提前多久）。
+- 不把面板做成装饰：每张图都对应一个可回答的问题（哪条链路、何时恶化、提前多久、为何降级）。
 """
     )
