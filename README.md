@@ -12,6 +12,7 @@
 | 相机推流（IMX335 → H.264 → RTP） | 板端已编译验证，待联调 | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 已用 `data/` 12 条实测数据训练，产物入库 `models/` | 见 `models/README.md` |
 | 可视化面板 | 可用 | `streamlit run panel\app.py` |
+| 离线数据分析（分场景 / 阈值扫描） | 可用（`data/` 12 条实测） | `python ml/analyze_thresholds.py` |
 
 ## 2. 文件地图（找不到东西时看这里）
 
@@ -35,6 +36,8 @@
 | `ml/build_dataset.py` | 把 `data/probe_*.csv` 切成 2 s 窗口样本 |
 | `ml/train_predictor.py` | 训练 + 评估（留一 trace / 时间划分） |
 | `ml/make_demo_traces.py` | 合成演示数据（只用于跑通流程） |
+| `ml/analyze_thresholds.py` | 分场景指标 + 判定阈值扫描（离线，不依赖板子） |
+| `analysis/` | 离线分析产物：报告、分场景表、阈值扫描表与图 |
 | `panel/app.py` | Streamlit 面板：采集回放 / 模型评估 / 数据总览 |
 | `scripts/check_contract.py` | 校验文档表格与 `schema/timeline.fields.json` 一致 |
 | `scripts/validate_log.py` | 校验时间线日志（字段、类型、时延自洽） |
