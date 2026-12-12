@@ -15,8 +15,8 @@ import json
 import sys
 from pathlib import Path
 
-KEY_COLS = ["frame_id", "t_frame_ms", "exec_t_total_ms", "confidence_calibrated",
-            "mode", "resolution", "link_rtt_ms", "link_loss_rate", "act_name",
+KEY_COLS = ["tick_id", "frame_id", "t_frame_ms", "exec_t_total_ms", "confidence_calibrated",
+            "mode", "resolution", "link_rtt_ms", "link_loss_rate", "act_name", "act_reason",
             "exec_bytes_up", "exec_success", "rw_total"]
 
 

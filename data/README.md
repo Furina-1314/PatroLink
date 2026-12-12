@@ -54,6 +54,8 @@ python ml\train_predictor.py --data ml\artifacts\dataset.csv --split trace --out
 
 2026-12-05 用本目录当前 12 条顶层 trace 实测：**19335 个样本，正例 4654（24.1%）**。留一法参考结果（不是最终实验结论）：outage 条目上逻辑回归 AUC 0.96 / F1 0.93；干净 trace 上模型误报 ≤0.67 次/分钟（两个不训练的基线为 0）；预测提前量中位 4.4 s；全部含事件条目的平均 AUC 0.72（逻辑回归）/ 0.73（梯度提升）——重采后的 outage 含大量断连/恢复过渡段，平均口径比旧版（outage 几乎全为正例）更严格。特征重要性第一是 `loss_rate`。
 
+调度器的回放也读本目录：`python runtime\episode.py --trace "data/probe_*.csv"` 读顶层的 `probe_*.csv`，并自动配上同一次采集的 `frames_sink_*.csv`（按帧号抽帧，估算各档位下的码流统计）。这 12 条 × 三策略的样本内对比在 `analysis\p2_policy_summary.csv`，怎么读见 `docs\04-预测器.md` 第 11 节。
+
 ## 5. 已知问题与建议重采
 
 1. **outage_far（已于 2026-12-04 重采）**：旧版只有断连、没有恢复段（旧版收尾卡顿问题已在 PR #12 修复）。新版含两个完整的断连→恢复循环、三次恢复段与约 40 s 稳定尾段，收尾正常；旧版移入 `archived_20261130/` 留档。重采其他条目时照同样流程：`python tools\pc_collect.py run --label <标签> --duration <秒> --load 4mbps`（写到 `traces/`），确认质量后替换本目录对应文件并把台账行并入 `data/manifest.csv`。

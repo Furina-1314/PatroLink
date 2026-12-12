@@ -59,11 +59,17 @@ def main() -> int:
     if enum_actions - doc_actions:
         problems.append(f"schema 枚举有、动作文档没有：{sorted(enum_actions - doc_actions)}")
 
-    # 4) 字段数量声明（changelog 里写的数）
-    note = schema.get("changelog", [{}])[0].get("note", "")
+    # 4) 字段数量声明（changelog 里当前版本那一条写的数）
+    notes = {c.get("version"): c.get("note", "") for c in schema.get("changelog", [])}
+    if version not in notes:
+        problems.append(f"changelog 里没有当前版本 v{version} 的记录")
+    note = notes.get(version, "")
     m = re.search(r"共 (\d+) 个字段", note)
     if m and int(m.group(1)) != len(fields):
         problems.append(f"changelog 声明 {m.group(1)} 个字段，实际 {len(fields)} 个")
+    m = re.search(r"tick 必填 (\d+) 个", note)
+    if m and int(m.group(1)) != len(schema["required_by_event"]["tick"]):
+        problems.append(f"changelog 声明 tick 必填 {m.group(1)} 个，实际 {len(schema['required_by_event']['tick'])} 个")
 
     if problems:
         print("契约检查：FAIL")

@@ -8,7 +8,14 @@ Windows 上也能运行，用来在没有板子时自测。
 做三件事：
     1) 回显 UDP 探测包（默认 9000 端口）。回包里带本机 RSSI；
     2) 按笔记本的指令，向笔记本发送模拟的"帧"（整帧拆成 UDP 分片，收齐后由笔记本确认）；
+       运行中可以用 tier 指令不停流地切换码率档位（L0–L3，约 4 / 3 / 2 / 1 Mbps）；
     3) 按笔记本的指令，把本机的链路状态（RSSI、信道、速率、重传计数）实时发给笔记本。
+
+控制指令（UDP 9002，JSON 请求带 "id"，应答带同一个 "id" 和 "ok"）：
+    hello / reset / settime / stream / status
+    frames   {"cmd":"frames","on":true,"kb":1.16406,"fps":416.667,"seconds":0,"port":9001} 开始发码流；
+             {"cmd":"frames","on":false} 停止
+    tier     {"cmd":"tier","level":2,"port":9001} 不停流切到第 2 档；当时没有码流在发，就按这一档开始发
 
 采集数据全部落在笔记本上（见 pc_collect.py），板端只留一份备份日志。
 
@@ -45,8 +52,21 @@ PROBE_RSP = struct.Struct("<IqqqhH")    # seq, t0, t1, t2, rssi(int16), dl_lost(
 FRAG_HDR = struct.Struct("!IHH")        # frame_id, frag_idx, n_frag
 FRAG_SIZE = 1200                        # 每个 UDP 数据报的总字节数
 NO_RSSI = -32768                        # 回包里表示"读不到 RSSI"
+TIER_MBPS = (4.0, 3.0, 2.0, 1.0)        # 档位 0–3 的线路码率；调度器 runtime/policies.py 用的是同一张表
 STATE_KEYS = ["rssi", "channel", "band", "tx_rate", "rx_rate", "signal_avg",
               "tx_retries", "tx_failed", "beacon_loss", "rx_bytes", "tx_bytes"]
+
+
+def tier_params(level):
+    """某一档的码流参数 (每帧 KB, 每秒帧数)：每帧正好一个包，码率靠帧率调。算式与 pc_collect.parse_load("<n>mbps") 相同。"""
+    kb = (FRAG_SIZE - FRAG_HDR.size) / 1024.0
+    return kb, TIER_MBPS[level] * 1e6 / 8.0 / FRAG_SIZE
+
+
+def frame_params(kb, fps):
+    """(每帧分片数, 线路码率 Mbps)。先把帧大小取整到字节再算分片数，避免浮点误差让"正好一个包"的帧被拆成两个。"""
+    n_frag = max(1, -(-int(round(kb * 1024)) // (FRAG_SIZE - FRAG_HDR.size)))
+    return n_frag, n_frag * FRAG_SIZE * fps * 8 / 1e6
 
 
 # ---------------- 读链路状态 ----------------
@@ -345,27 +365,61 @@ class ProbeServer(threading.Thread):
 
 # ---------------- 发送模拟帧 ----------------
 class FrameSender(threading.Thread):
-    def __init__(self, target, kb, fps, seconds, log_dir, drop=0.0):
+    def __init__(self, target, kb, fps, seconds, log_dir, drop=0.0, first_fid=1):
         super().__init__(daemon=True)
         self.target, self.kb, self.fps, self.seconds, self.log_dir = target, kb, fps, seconds, Path(log_dir)
         self.drop, self.rng = drop, random.Random(2)
-        # 每帧拆成多少个包。先把帧大小取整到字节再算，避免浮点误差让“正好一个包”的帧被拆成两个
-        self.n_frag = max(1, -(-int(round(kb * 1024)) // (FRAG_SIZE - FRAG_HDR.size)))
-        self.wire_mbps = self.n_frag * FRAG_SIZE * fps * 8 / 1e6      # 设定的线路速率
+        self.n_frag, self.wire_mbps = frame_params(kb, fps)          # 每帧的分片数、设定的线路速率
+        self.interval = 1.0 / fps
+        self.first_fid, self.last_fid = int(first_fid), int(first_fid) - 1     # 第一帧的帧号；发完最后一帧后 last_fid 才是对的
         self.summary, self._stop_evt = None, threading.Event()
+        self.lock, self._pending, self._applied = threading.Lock(), None, threading.Event()
+        # 码流分段：(这一段第一帧的帧号, 每帧 KB, 每秒帧数, 每帧分片数, 线路速率)；每切一次档多一段
+        self.rates = [(self.first_fid, kb, fps, self.n_frag, self.wire_mbps)]
+
+    def set_rate(self, kb, fps, port=None, timeout=1.0):
+        """运行中改码率：之后的帧按新的帧率和每帧大小发，不停流。
+
+        参数由发送线程在下一个帧边界上应用（一帧之内参数不变，帧头里的分片数才和内容对得上），
+        这里最多等 timeout 秒。返回 (是否已生效, 当前参数)。
+        """
+        with self.lock:
+            self._pending = (float(kb), float(fps), None if port is None else int(port))
+            self._applied.clear()
+        applied = self._applied.wait(timeout)
+        return applied, {"kb": self.kb, "fps": self.fps, "n_frag": self.n_frag,
+                         "wire_mbps": round(self.wire_mbps, 3), "port": self.target[1]}
+
+    def _apply_pending(self, sock, next_fid):
+        """发送线程在帧边界上调用：有待应用的切档就换参数，返回是否换了。只有这个线程碰 socket。"""
+        with self.lock:
+            pend, self._pending = self._pending, None
+        if pend is None:
+            return False
+        kb, fps, port = pend
+        self.kb, self.fps = kb, fps
+        self.n_frag, self.wire_mbps = frame_params(kb, fps)
+        self.interval = 1.0 / fps
+        if port is not None and port != self.target[1]:      # 笔记本换了收帧的端口
+            self.target = (self.target[0], port)
+            sock.connect(self.target)
+        self.rates.append((next_fid, kb, fps, self.n_frag, self.wire_mbps))
+        self._applied.set()
+        return True
 
     def stop(self):
         self._stop_evt.set()
 
     def run(self):
         payload = os.urandom(FRAG_SIZE - FRAG_HDR.size)
-        n_frag = self.n_frag
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.connect(self.target)
         acks = {}                                    # 帧号 -> 确认到达的时刻
         pending = collections.deque()                # 还在等确认的帧，按发送顺序排列
-        done, fid, dropped = [], 0, 0
-        # 每一行记录：[帧号, 墙钟毫秒, 开始发送的时刻, 交出一帧所花的时间(ms), 发送失败的分片数, 自测丢弃的分片数, 确认往返(ms)]
+        done, dropped = [], 0
+        fid = self.first_fid - 1
+        # 每一行记录：[帧号, 墙钟毫秒, 开始发送的时刻, 交出一帧所花的时间(ms), 发送失败的分片数, 自测丢弃的分片数,
+        #             确认往返(ms), 每帧 KB, 分片数, 每秒帧数]
 
         def drain():
             """读走所有已经到达的确认。"""
@@ -389,9 +443,11 @@ class FrameSender(threading.Thread):
                     return                             # 最老的一帧还在等：后面的更不可能到期
                 done.append(pending.popleft())
 
-        interval, t_next = 1.0 / self.fps, time.perf_counter()
+        interval, t_next = self.interval, time.perf_counter()
         t_end = t_next + (self.seconds if self.seconds > 0 else 1e18)
         while not self._stop_evt.is_set() and time.perf_counter() < t_end:
+            switched = self._apply_pending(sock, fid + 1)     # 切档在帧边界上生效：帧号连续，不停流
+            n_frag, interval = self.n_frag, self.interval
             fid += 1
             t0 = time.perf_counter()
             fails, lost_test = 0, 0
@@ -406,14 +462,16 @@ class FrameSender(threading.Thread):
                     fails += 1
             burst = round((time.perf_counter() - t0) * 1000.0, 3)
             dropped += lost_test
-            pending.append([fid, int(time.time() * 1000), t0, burst, fails, lost_test, None])
-            t_next += interval
+            pending.append([fid, int(time.time() * 1000), t0, burst, fails, lost_test, None,
+                            self.kb, n_frag, self.fps])
+            # 切档后的第一帧重新对齐节拍，新帧率马上生效；其余时候按固定节拍累加，不积累误差
+            t_next = t0 + interval if switched else t_next + interval
             drain()
             settle()
             while not self._stop_evt.is_set():       # 等到下一帧。帧率低时分小段等，确认到达的时刻才量得准
                 left = t_next - time.perf_counter()
-                if left <= 0:
-                    break
+                if left <= 0 or self._pending is not None:
+                    break                            # 到点了，或者有切档请求：提前醒来，下一帧就按新参数发
                 time.sleep(left if left < 0.002 else left - 0.0015)
                 drain()
         if not self._stop_evt.is_set():              # 按时长自然结束：再等 1 秒收尾
@@ -424,12 +482,18 @@ class FrameSender(threading.Thread):
                 settle()
         done.extend(pending)                         # 停止时还没确认的帧，记为未确认
         sock.close()
+        self.last_fid = fid
 
         ack_ms = sorted(r[6] for r in done if r[6] is not None)
         burst_s = sorted(r[3] for r in done)
         self.summary = {
-            "frames_sent": fid, "frames_acked": len(ack_ms), "n_frag": n_frag,
-            "wire_mbps": round(self.wire_mbps, 3),   # 设定的线路速率
+            "frame_id_from": self.first_fid,         # 这次发送的第一帧的帧号（tier 重启时接着上一段排）
+            "frames_sent": fid - self.first_fid + 1, "frames_acked": len(ack_ms), "n_frag": n_frag,
+            "wire_mbps": round(self.wire_mbps, 3),   # 最后一段设定的线路速率
+            "tier_changes": len(self.rates) - 1,     # 运行中切档的次数（不含起始参数）
+            # 每一段码流的参数和它第一帧的帧号：相邻两段的帧号连得上，就说明切档没有停流
+            "rates": [{"frame_id_from": f, "kb": kb, "fps": round(fps, 3), "n_frag": n, "wire_mbps": round(w, 3)}
+                      for f, kb, fps, n, w in self.rates],
             # 把一帧交给系统发送所花的时间。它接近或超过帧间隔，说明板子在发送时被阻塞（链路跟不上）
             "burst_ms_median": burst_s[len(burst_s) // 2] if burst_s else None,
             "burst_ms_p95": burst_s[int(0.95 * (len(burst_s) - 1))] if burst_s else None,
@@ -442,8 +506,9 @@ class FrameSender(threading.Thread):
         path = self.log_dir / ("frames_send_%s.csv" % datetime.now().strftime("%Y%m%d_%H%M%S"))
         with path.open("w", encoding="utf-8", newline="") as f:
             w = csv.writer(f, lineterminator="\n")
-            w.writerow(["first_wall_ms", "frame_id", "kb", "n_frag", "burst_ms", "send_fail", "dropped", "ack_delay_ms"])
-            w.writerows([r[1], r[0], self.kb, n_frag, r[3], r[4], r[5], r[6]] for r in done)
+            w.writerow(["first_wall_ms", "frame_id", "kb", "n_frag", "burst_ms", "send_fail", "dropped",
+                        "ack_delay_ms", "fps"])
+            w.writerows([r[1], r[0], r[7], r[8], r[3], r[4], r[5], r[6], r[9]] for r in done)
 
 
 def set_system_clock(epoch_ms):
@@ -475,6 +540,7 @@ class Node:
         self.args, self.monitor, self.probe, self.link_source = args, monitor, probe, link_source
         self.peer = None                           # 最近一个下指令的笔记本 (ip, port)
         self.frames = None
+        self.next_fid = 1                          # 用 tier 重新启动码流时，帧号从这里接着排
         self.stream_on, self.stream_period, self.t_stream = False, 0.2, 0.0
 
     def info(self):
@@ -497,14 +563,14 @@ class Node:
         except OSError:
             pass
 
-    def start_frames(self, msg):
+    def start_frames(self, msg, first_fid=1):
         self.stop_frames()
         if self.peer is None:
             return
         kb, fps = float(msg.get("kb", 50)), float(msg.get("fps", 10))
         seconds = float(msg.get("seconds", 0))
         self.frames = FrameSender((self.peer[0], int(msg.get("port", 9001))), kb, fps, seconds,
-                                  self.args.out, self.args.drop)
+                                  self.args.out, self.args.drop, first_fid)
         self.frames.start()
         print("[ctrl] 开始发码流：%g KB × %g 帧/秒，线路速率约 %g Mbps → %s:%s" % (
             kb, fps, self.frames.wire_mbps, self.peer[0], msg.get("port", 9001)), flush=True)
@@ -515,9 +581,33 @@ class Node:
             self.frames.stop()
             self.frames.join(20.0)
             summary = self.frames.summary
+            self.next_fid = self.frames.last_fid + 1
             self.frames = None
             print("[ctrl] 停止发帧", flush=True)
         return summary
+
+    def set_tier(self, msg, rid):
+        """运行中切档：不停流，只改之后各帧的帧率和大小；当时没有码流在发，就按这一档开始发。"""
+        level = msg.get("level")
+        try:
+            valid = not isinstance(level, bool) and level == int(level)
+            level = int(level)
+        except (TypeError, ValueError, OverflowError):
+            valid = False
+        if not valid or not 0 <= level < len(TIER_MBPS):
+            return {"id": rid, "ok": False, "error": "level 应为 0–%d 的整数" % (len(TIER_MBPS) - 1)}
+        kb, fps = tier_params(level)
+        port = int(msg.get("port", 9001))
+        _n_frag, wire = frame_params(kb, fps)
+        reply = {"id": rid, "ok": True, "level": level, "kb": kb, "fps": fps, "wire_mbps": round(wire, 3)}
+        if self.frames is not None and self.frames.is_alive():
+            applied, cur = self.frames.set_rate(kb, fps, port)
+            print("[ctrl] 切到 L%d（约 %g Mbps）：%s" % (
+                level, wire, "已生效，码流没有停" if applied else "发送线程正忙，会在下一个帧边界生效"), flush=True)
+            return dict(reply, applied=applied, frames=cur)
+        self.stop_frames()        # 上一段已经发完（按时长自然结束）或早就停了：先把它的最后一个帧号记下来
+        self.start_frames({"kb": kb, "fps": fps, "seconds": 0, "port": port}, first_fid=self.next_fid)
+        return dict(reply, applied=True, frames=None)      # 之前是停着的：按这一档开始发，帧号接着上一段
 
     def handle(self, msg):
         cmd = msg.get("cmd")
@@ -537,6 +627,8 @@ class Node:
         if cmd == "frames":
             summary = self.start_frames(msg) if msg.get("on") else self.stop_frames()
             return {"id": rid, "ok": True, "frames": summary}
+        if cmd == "tier":
+            return self.set_tier(msg, rid)
         if cmd == "status":
             return {"id": rid, "ok": True, "probe_req": self.probe.n_req, "probe_rsp": self.probe.n_rsp,
                     "probe_send_fail": self.probe.n_send_fail,
