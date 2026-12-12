@@ -8,7 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| `model.joblib` | 模型包（`joblib.load` 得到一个 dict）：`model`（HistGradientBoostingClassifier 主模型）、`features`（13 个特征名，即输入顺序）、`window_s / horizon_s / step_s`（2 / 1 / 0.2 s）、`impute_median`（NaN 填充中位数）、`rtt_thresh / loss_thresh`（80 ms / 3%）、`threshold`（判定阈值 **0.339**，`predict_proba ≥ threshold` 判"将恶化"） |
+| `model.joblib` | 模型包（`joblib.load` 得到一个 dict）：`model`（HistGradientBoostingClassifier 主模型）、`features`（13 个特征名，即输入顺序）、`window_s / horizon_s / step_s`（2 / 1 / 0.2 s）、`impute_median`（NaN 填充中位数）、`rtt_thresh / loss_thresh`（80 ms / 3%）、`threshold`（0.339，训练集上 F1 最优的判定阈值；**调度器运行时不用它，用 0.50**，见 `docs/04-预测器.md` 第 10 节） |
 | `metrics.json` | 留一 trace（LOTO）逐 fold 指标、汇总、提前量、静默 trace 误报率 |
 | `roc_pr.png` / `timeseries.png` | ROC/PR 曲线；每条测试 trace 的真实恶化区间与预测概率时间线 |
 
@@ -41,9 +41,10 @@ p = b["model"].predict_proba(x)[0, 1]
 degrade = p >= b["threshold"]          # True = 预测未来 1 s 内恶化
 ```
 
-调度器接入约定（风险等级 0/1/2 与升档滞回）见 `docs/04-预测器.md` 第 7 节。
+调度器不直接用这个包，而是经 `runtime/predictor.py` 的 `Predictor` 加载（同一份模型包；特征算好后在 `runtime/episode.py` 里逐拍调用 `proba`），判定阈值取 0.50。风险等级 0/1/2、升降档规则见 `docs/04-预测器.md` 第 8 节。
 
 ## 5. 注意
 
 - 重训后本目录不会自动更新；新模型以 `ml/artifacts/trace/` 为准，确认后手动覆盖本目录并更新本说明的日期与指标。
-- 单次推理远低于 1 ms，可直接运行在 100 ms 控制循环内；scikit-learn 即可加载，不需要 GPU。
+- 调度器里单样本推理一次约 1–4 ms（含 scikit-learn 的调用开销），一拍 1 秒；scikit-learn 即可加载，不需要 GPU。
+- 模型包是 pickle，概率和 numpy / scikit-learn 的版本有关。入库模型记录的训练版本是 scikit-learn 1.9.1（本机复现环境：Python 3.14.3、numpy 2.4.4）；换一组库版本后实测一半以上的窗口概率会变（最大差 0.68），少数动作跟着变——原因是斜率特征的浮点噪声被模型学进去了，见 `docs/04-预测器.md` 第 8 节。调度器把训练时和运行时的版本写进每回合的 `meta.json`。

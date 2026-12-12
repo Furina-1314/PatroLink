@@ -1,7 +1,7 @@
 {
   "contract": "PatroLink 共享时间线日志（timeline.jsonl）字段契约",
-  "version": "0.1",
-  "updated": "2026-11-12",
+  "version": "0.2",
+  "updated": "2026-12-12",
   "format": "JSONL：一行一个 JSON 对象，UTF-8 无 BOM，行尾 \\n",
   "time_base": "Unix 毫秒时间戳（int，UTC），所有模块共用",
   "events": [
@@ -23,23 +23,19 @@
       "run_id",
       "ep_id",
       "t_ms",
+      "tick_id",
       "frame_id",
       "t_frame_ms",
-      "confidence",
-      "image_quality",
-      "infer_time_ms",
-      "roi_ratio",
-      "mode",
-      "resolution",
       "link_rtt_ms",
       "link_loss_rate",
+      "pred_risk",
+      "pred_model_hash",
       "act_name",
       "act_params",
       "act_reason",
       "exec_t_total_ms",
       "exec_bytes_up",
-      "exec_success",
-      "rw_total"
+      "exec_success"
     ],
     "episode_end": [
       "schema_version",
@@ -49,18 +45,45 @@
       "t_ms"
     ]
   },
+  "tick_kinds": {
+    "frame": {
+      "desc": "帧级 tick（视觉阶段）：出现任一 marker 字段就算帧级，marker 与 required 里的字段都必须有，rw_total 按分量之和校验，exec_t_total_ms 与 t_ms − t_frame_ms 比对。",
+      "marker": [
+        "confidence",
+        "image_quality",
+        "infer_time_ms",
+        "roi_ratio",
+        "mode",
+        "resolution"
+      ],
+      "required": [
+        "confidence",
+        "image_quality",
+        "infer_time_ms",
+        "roi_ratio",
+        "mode",
+        "resolution",
+        "rw_total"
+      ]
+    },
+    "link": {
+      "desc": "码流阶段 tick（v0.2 起）：只有链路，没有视觉字段和奖励字段。exec_t_total_ms 是本 tick 特征 + 推理 + 决策 + 发指令的耗时，不与 t_ms − t_frame_ms 比对。",
+      "marker": [],
+      "required": []
+    }
+  },
   "fields": [
     {
       "name": "schema_version",
       "type": "string",
-      "const": "0.1",
+      "const": "0.2",
       "group": "通用",
       "unit": "版本号",
       "required": true,
       "recommended": false,
       "producer": "共同",
       "consumer": "校验脚本",
-      "desc": "契约版本；不兼容改动时升 0.2。校验脚本据此拒绝跨版本混写。"
+      "desc": "契约版本；不兼容改动时升版。校验脚本据此拒绝跨版本混写。"
     },
     {
       "name": "event",
@@ -122,7 +145,10 @@
         "B1",
         "B2",
         "Ours",
-        "Oracle"
+        "Oracle",
+        "rule",
+        "lookahead",
+        "hysteresis"
       ],
       "group": "通用",
       "unit": "枚举",
@@ -130,23 +156,31 @@
       "recommended": true,
       "producer": "实验脚本",
       "consumer": "指标 / 对照",
-      "desc": "只写在 episode_start 上。B0 固定基线 / B1 仅当前状态 / B2 预测+固定权重 / Ours 完整方案 / Oracle 已知未来（上界）。"
+      "desc": "只写在 episode_start 上。B0 固定基线 / B1 仅当前状态 / B2 预测+固定权重 / Ours 完整方案 / Oracle 已知未来（上界）；v0.2 起另记 P2 的三种策略名 rule / lookahead / hysteresis（依次对应去预测、去滞回、完整方案）。"
     },
     {
       "name": "route",
       "type": "string",
-      "enum": [
-        "A",
-        "B",
-        "C"
-      ],
+      "pattern": "^[A-Za-z0-9_.-]+$",
       "group": "帧侧",
-      "unit": "枚举",
+      "unit": "字符串",
       "required": false,
       "recommended": true,
       "producer": "具身侧",
       "consumer": "指标 / 面板",
-      "desc": "采集路线：A 走廊 / B 实验室 / C 楼梯口。"
+      "desc": "采集路线或场景标签：计划内的三条路线写 A 走廊 / B 实验室 / C 楼梯口；用实测 trace 回放或在线采集时写采集标签，如 wall_5m。"
+    },
+    {
+      "name": "tick_id",
+      "type": "int",
+      "min": 0,
+      "group": "通用",
+      "unit": "整数",
+      "required": true,
+      "recommended": false,
+      "producer": "调度器",
+      "consumer": "所有人",
+      "desc": "v0.2 新增。tick 在本回合内的序号，从 0 起单调递增；码流阶段每个 tick 对应 1 秒。同一次回放/在线的各策略日志按它对齐。"
     },
     {
       "name": "frame_id",
@@ -309,25 +343,27 @@
       "name": "link_rtt_ms",
       "type": "float",
       "min": 0.0,
+      "nullable": true,
       "group": "链路侧",
       "unit": "毫秒",
       "required": true,
       "recommended": false,
       "producer": "链路侧",
       "consumer": "调度 / 指标",
-      "desc": "本决策窗内的上行 RTT 估计（最近一个采样窗口的中位数）。"
+      "desc": "本决策窗内的上行 RTT 估计（最近一个采样窗口的中位数）。码流阶段取特征窗口（最近 2 s 探测行）的 RTT 中位数；窗口里一个有效 RTT 都没有（整窗丢包）时为 null。"
     },
     {
       "name": "link_jitter_ms",
       "type": "float",
       "min": 0.0,
+      "nullable": true,
       "group": "链路侧",
       "unit": "毫秒",
       "required": false,
       "recommended": true,
       "producer": "链路侧",
       "consumer": "调度 / 面板",
-      "desc": "RTT 抖动（同一窗口内的标准差或 P90−P10）。"
+      "desc": "RTT 抖动（同一窗口内的标准差或 P90−P10）；码流阶段取特征窗口内 RTT 的标准差，没有有效 RTT 时为 null。"
     },
     {
       "name": "link_loss_rate",
@@ -359,6 +395,8 @@
       "type": "string",
       "enum": [
         "good",
+        "warn",
+        "bad",
         "occlusion",
         "crowd",
         "interference",
@@ -371,7 +409,7 @@
       "recommended": true,
       "producer": "链路侧",
       "consumer": "面板 / 归因",
-      "desc": "链路场景标记：良好 / 遮挡 / 人多 / 干扰 / 切换 / 中断。用于把时间线按场景切段。"
+      "desc": "链路场景标记。场景标签 good / occlusion / crowd / interference / handover / outage 用于把时间线按场景切段；v0.2 起调度器按实测写三档：good（RTT 中位 < 50 ms 且丢包 < 1%）、bad（RTT 中位 > 80 ms 或丢包 ≥ 3% 或断连），其余 warn。"
     },
     {
       "name": "pred_p_degrade_1s",
@@ -398,7 +436,37 @@
       "recommended": false,
       "producer": "链路侧",
       "consumer": "调度器（前馈）",
-      "desc": "预测窗口内 RTT 的 P95；用于估算本次上传是否会超时。"
+      "desc": "预测窗口内 RTT 的 P95；用于估算本次上传是否会超时。码流阶段用当前特征窗口的 RTT P95 作持续法估计（模型只输出概率）。"
+    },
+    {
+      "name": "pred_risk",
+      "type": "int",
+      "enum": [
+        0,
+        1,
+        2
+      ],
+      "nullable": true,
+      "group": "链路侧",
+      "unit": "0/1/2",
+      "required": true,
+      "recommended": false,
+      "producer": "链路侧",
+      "consumer": "调度器（滞回） / 面板",
+      "desc": "v0.2 新增。风险等级：0 低（p < 0.4）、1 中（0.4 ≤ p < 0.7）、2 高（p ≥ 0.7），与 pred_p_degrade_1s 同一行。没有加载预测器时为 null（rule 策略的决策不看概率，但加载了预测器时照记，供对照）。"
+    },
+    {
+      "name": "pred_model_hash",
+      "type": "string",
+      "nullable": true,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "group": "链路侧",
+      "unit": "字符串",
+      "required": true,
+      "recommended": false,
+      "producer": "链路侧",
+      "consumer": "指标 / 复现",
+      "desc": "v0.2 新增。预测器的版本标识，形如 hgb:5db7ffd（模型简称:代码短哈希；模型文件未入库或有未提交改动时改用模型文件内容的哈希），用于复现。没有加载预测器时为 null。"
     },
     {
       "name": "act_name",
@@ -429,7 +497,7 @@
       "recommended": false,
       "producer": "调度器",
       "consumer": "执行器",
-      "desc": "动作参数，如 {\"resolution\":\"320x240\"}；无参数时写 {}，不要省略。"
+      "desc": "动作参数，如 {\"resolution\":\"320x240\"}；无参数时写 {}，不要省略。码流阶段带档位的动作写 {\"tier\":n,\"kb\":..,\"fps\":..}（downscale，以及 exec_switched=1 的 keep，见 docs/02-动作契约.md）。"
     },
     {
       "name": "act_reason",
@@ -453,7 +521,7 @@
       "recommended": false,
       "producer": "执行器",
       "consumer": "指标 / 归因",
-      "desc": "端到端时延，必须等于 t_ms − t_frame_ms（校验脚本会比对，容差 1 ms）。"
+      "desc": "端到端时延。帧级 tick：必须等于 t_ms − t_frame_ms（校验脚本会比对，容差 1.5 ms）。码流阶段 tick（v0.2）：本 tick 特征 + 推理 + 决策 + 发指令的耗时。"
     },
     {
       "name": "exec_t_uplink_ms",
@@ -678,6 +746,11 @@
       "version": "0.1",
       "date": "2026-11-12",
       "note": "首版：通用/帧侧/链路侧/调度侧/执行侧/奖励侧/回合汇总 共 47 个字段；tick 必填 22 个。"
+    },
+    {
+      "version": "0.2",
+      "date": "2026-12-12",
+      "note": "调度器（P2）接入，共 50 个字段。新增 tick_id、pred_risk、pred_model_hash；tick 必填改为 18 个通用字段，视觉字段与 rw_total 改为帧级 tick 才必填（见 tick_kinds，码流阶段 tick 可以没有）；policy 增加 rule/lookahead/hysteresis；link_zone 增加 warn/bad；route 放开为字符串；link_rtt_ms、link_jitter_ms 允许 null（整窗没有有效 RTT）；码流阶段 tick 的 exec_t_total_ms 是本 tick 计算与发指令的耗时，不再与 t_ms − t_frame_ms 比对。"
     }
   ]
 }

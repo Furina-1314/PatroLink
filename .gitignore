@@ -32,3 +32,8 @@ ml/artifacts/
 # ---- 日志：只保留手写样例 ----
 logs/*.jsonl
 !logs/sample_frames.jsonl
+
+# ---- 调度器运行产物（回放/在线每一回合的输出，不入库；对比摘要见 analysis/p2_policy_summary.csv）----
+runtime/*.jsonl
+runtime/*.csv
+runtime/*.json

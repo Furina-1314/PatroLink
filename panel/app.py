@@ -352,12 +352,24 @@ def timeline_ticks(df: pd.DataFrame) -> pd.DataFrame:
     return t.reset_index(drop=True)
 
 
+def switched_mask(t: pd.DataFrame) -> pd.Series:
+    """哪些 tick 改变了码流状态（降档、升档、暂停、重启）。
+
+    v0.2 日志有 exec_switched；旧的帧级日志没有这个字段，退回按 act_name 是否变化来判断。
+    """
+    if "exec_switched" in t.columns:
+        return pd.to_numeric(t["exec_switched"], errors="coerce").fillna(0).astype(int) == 1
+    changed = t["act_name"].astype(str).ne(t["act_name"].astype(str).shift(1))
+    changed.iloc[:1] = False
+    return changed
+
+
 def fig_timeline(t: pd.DataFrame):
     cols = set(t.columns)
     fig = make_subplots(
         rows=3, cols=1, shared_xaxes=True,
         row_heights=[0.46, 0.28, 0.26], vertical_spacing=0.07,
-        specs=[[{"secondary_y": True}], [{}], [{}]],
+        specs=[[{"secondary_y": True}], [{}], [{"secondary_y": True}]],
         subplot_titles=("链路 RTT 与预测概率", "单帧端到端耗时", "奖励 / 丢包"))
     x = t["t_s"]
     if "link_rtt_ms" in cols:
@@ -369,9 +381,7 @@ def fig_timeline(t: pd.DataFrame):
                                  name="P(恶化)", line=dict(color=ORANGE, width=1.6)),
                       row=1, col=1, secondary_y=True)
     if "act_name" in cols:
-        acts = t["act_name"].astype(str)
-        change = acts.ne(acts.shift(1))
-        for _, row in t[change].iterrows():
+        for _, row in t[switched_mask(t)].iterrows():
             fig.add_vline(x=row["t_s"], line=dict(color=TEAL, dash="dot", width=1),
                           row=1, col=1)
     if "exec_t_total_ms" in cols:
@@ -382,16 +392,21 @@ def fig_timeline(t: pd.DataFrame):
         fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["infer_time_ms"], errors="coerce"),
                                  name="推理耗时", line=dict(color=TEAL, width=1.6)),
                       row=2, col=1)
-    if "rw_total" in cols:
+    # 奖励只有带视觉任务的 tick 才有；码流阶段的 tick 没有奖励，看丢包率。两样都有时分左右轴
+    has_reward = "rw_total" in cols and pd.to_numeric(t["rw_total"], errors="coerce").notna().any()
+    if has_reward:
         fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["rw_total"], errors="coerce"),
                                  name="奖励 rw_total", line=dict(color=ORANGE, width=1.4)),
                       row=3, col=1)
-    elif "link_loss_rate" in cols:
+    if "link_loss_rate" in cols:
         fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["link_loss_rate"], errors="coerce") * 100,
-                                 name="丢包率 (%)", line=dict(color=ORANGE, width=1.4)),
-                      row=3, col=1)
+                                 name="丢包率 (%)", line=dict(color=TEAL if has_reward else ORANGE, width=1.4)),
+                      row=3, col=1, secondary_y=has_reward)
     fig.update_yaxes(title_text="ms", row=1, col=1, secondary_y=False)
     fig.update_yaxes(title_text="P", row=1, col=1, secondary_y=True, range=[-0.03, 1.05])
+    fig.update_yaxes(title_text="奖励" if has_reward else "丢包 %", row=3, col=1, secondary_y=False)
+    if has_reward:
+        fig.update_yaxes(title_text="丢包 %", row=3, col=1, secondary_y=True)
     fig.update_xaxes(title_text="时间 (s)", row=3, col=1)
     fig.update_layout(height=680, margin=dict(l=10, r=10, t=70, b=10),
                       legend=dict(orientation="h", yanchor="top", y=-0.18),
@@ -504,7 +519,8 @@ with tabs[0]:
 with tabs[1]:
     files = timeline_files()
     if not files:
-        st.info("还没有时间线日志。闭环运行后会写 `logs/*.jsonl`；"
+        st.info("还没有时间线日志。调度器每跑一个回合写一份 `runtime/<run_id>.jsonl`"
+                "（`python runtime/episode.py --trace …` 回放，或 `--mode online` 在线）；"
                 "现在可以先看 `logs/sample_frames.jsonl` 的格式。")
     else:
         names = [str(Path(f).relative_to(ROOT)) for f in files]
@@ -519,20 +535,18 @@ with tabs[1]:
             if "t_s" in ticks.columns and len(ticks) > 1:
                 c2.metric("时长", f"{ticks['t_s'].iloc[-1]:.1f} s")
             if "act_name" in ticks.columns:
-                n_switch = int(ticks["act_name"].astype(str).ne(ticks["act_name"].astype(str).shift(1)).sum() - 1)
-                c3.metric("动作切换", max(0, n_switch))
+                c3.metric("动作切换", int(switched_mask(ticks).sum()))
             if "pred_p_degrade_1s" in ticks.columns:
                 c4.metric("最高 P(恶化)", f"{pd.to_numeric(ticks['pred_p_degrade_1s'], errors='coerce').max():.2f}")
 
             st.plotly_chart(fig_timeline(ticks), width="stretch")
-            st.caption("绿虚线 = 动作切换时刻；橙线 = 预测概率（右轴）。"
+            st.caption("绿虚线 = 动作切换时刻（降档、升档、暂停、重启）；橙线 = 预测概率（右轴）。"
                        "回答“为何降级”看下面的决策表和单 tick 详情。")
 
             st.markdown("**决策记录**")
             dec = decision_table(ticks)
             if "act_name" in ticks.columns:
-                changed = ticks["act_name"].astype(str).ne(ticks["act_name"].astype(str).shift(1))
-                dec = dec[changed.values]
+                dec = dec[switched_mask(ticks).values]
             st.dataframe(dec, width="stretch", hide_index=True)
 
             st.markdown("**单 tick 详情**")
@@ -542,7 +556,7 @@ with tabs[1]:
             row = ticks.iloc[idx]
             info = json.loads(row.to_json())
             st.json(info)
-            reason = row.get("act_reason") or row.get("why")
+            reason = row.get("why") or row.get("act_reason")
             if reason:
                 st.info(f"这一刻选择 `{row.get('act_name')}` 的原因：{reason}")
             else:
@@ -687,7 +701,7 @@ with tabs[4]:
 
 1. **侧边栏**确认已采 trace 数、已训练模型数；
 2. **采集回放**：选 `wall_5m` → RTT 台阶 + 橙色恶化区间；再选 `good_desk` → 曲线平稳（对比出"位置真的影响链路"）；
-3. **时间线回放**：选一条 `timeline.jsonl` → 绿虚线是动作切换，橙线是预测概率；看下方"决策记录"和"单 tick 详情"，
+3. **时间线回放**：选一条调度器日志（`runtime/*.jsonl`）→ 绿虚线是动作切换，橙线是预测概率；看下方"决策记录"和"单 tick 详情"，
    回答"**这一帧为什么降级**"（`act_reason` / `why`）；
 4. **模型评估**：看模型 vs 基线的 F1/误报，再看"离线阈值扫描"给出的建议阈值（0.50）——说明阈值不是拍脑袋；
 5. **数据总览**：manifest 的逐条记录与场景覆盖。
@@ -695,7 +709,7 @@ with tabs[4]:
 ### 这个面板和最终系统什么关系
 
 - 采集回放：链路 trace（`traces/probe_*.csv`）；
-- 时间线回放：闭环决策日志（`logs/*.jsonl`，字段契约见 `docs/01-日志字段.md`）；
+- 时间线回放：调度器的回合日志（`logs/*.jsonl`、`runtime/*.jsonl`，字段契约见 `docs/01-日志字段.md`）；
 - 模型评估：`models/` + `analysis/` 的离线结果；
 - 数据总览：`manifest.csv`。
 
