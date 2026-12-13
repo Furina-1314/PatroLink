@@ -91,7 +91,14 @@ def main():
     ap.add_argument("--start", type=int, default=1)
     ap.add_argument("--end", type=int, default=15)
     ap.add_argument("--duration", type=int, default=120)
+    ap.add_argument("--frozen", action="store_true", help="严格按 12/13 正式配置检查或运行")
     args = ap.parse_args()
+    spec = None
+    if args.frozen:
+        if args.action not in ("check", "run"):
+            ap.error("--frozen 仅用于 check 或 run")
+        import field_freeze
+        spec = field_freeze.profile()
     if not 1 <= args.start <= args.end <= 45 or args.duration < 10:
         ap.error("回合编号须满足 1 ≤ start ≤ end ≤ 45，时长至少 10 秒")
     rows = list(enumerate(plan(), 1))[args.start-1:args.end]
@@ -102,6 +109,11 @@ def main():
     if args.action in ("check", "run"):
         if not args.candidate:
             ap.error("请用 --candidate 指定 prepare_field.py 产出的 candidate.json")
+        if spec:
+            try:
+                field_freeze.verify(json.loads(args.candidate.read_text(encoding="utf-8")), args.duration, spec)
+            except ValueError as exc:
+                ap.error(str(exc))
         config = candidate(args.candidate)
         if args.action == "check":
             sys.path.insert(0, str(ROOT / "runtime"))
@@ -124,6 +136,8 @@ def main():
     if args.action == "tiers":
         tiers(args.board, out)
         return
+    if spec:
+        (out / "freeze.json").write_bytes(field_freeze.PROFILE.read_bytes())
     (out / "candidate.json").write_bytes(args.candidate.read_bytes())
     write(out / "plan.csv", ["id", "repeat", "scene", "policy", "seconds"],
           [(i, *row, args.duration) for i, row in rows])
@@ -133,15 +147,20 @@ def main():
         print(f"第 {i} 回合 {scene} / {policy}，确认相机负载与场景已复位。")
         if input("回车开始，输入 q 退出：").strip():
             break
+        if spec and candidate(args.candidate) != config:
+            raise SystemExit("候选包在采集中变化")
         folder = out / label
         log = folder / f"{label}_{policy}.jsonl"
         shadows = [p for p in POLICIES if p != policy]
         subprocess.run([sys.executable, "runtime/episode.py", "--mode", "online", "--board", args.board,
                         "--no-time-sync", "--duration", str(args.duration), "--policy", policy,
                         "--shadow", *shadows, "--label", label, "--run-id", label, "--out", folder,
-                        "--model", config["model"], "--threshold", str(config["threshold"])], check=True)
+                        "--model", config["model"], "--threshold", str(config["threshold"]),
+                        *(field_freeze.runtime_args(spec) if spec else [])], check=True)
         subprocess.run([sys.executable, "scripts/validate_log.py", str(folder / "*.jsonl"), "--strict"], check=True)
         meta = json.loads(log.with_suffix(".meta.json").read_text(encoding="utf-8"))
+        if spec:
+            field_freeze.verify_meta(meta, spec)
         if meta["interrupted"] or not meta["executes"] or not meta["ticks"]:
             raise SystemExit(f"回合未完成，保留原始文件。请从 --start {i} 续跑")
         print("指令失败次数", meta["cmds_failed"], "请核对 labels.csv 的应答和后续收帧")

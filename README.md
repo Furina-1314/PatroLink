@@ -5,17 +5,22 @@
 板端（STM32MP257，Linux）通过 2.4 GHz WiFi 把链路指标与视频送到笔记本；本仓库负责采集、预测、调度、评估与展示。
 
 **12 月 13 日现场入口**　[单 SSH 会话操作手册](docs/A-1213.md) · [候选模型与回放证据](analysis/field_1213/README.md)。同学负责板端，A 端仅使用网络接口。模拟码流切档和相机推流独立验收。
+[冻结配置](config/field_1213.json) · [板端验收记录](docs/B-1213.md) · [7 组策略消融](analysis/ablation/README.md) · [答辩讲稿与问答](docs/defense-1213.md)
+
+**离线回放结果**　[汇总表](analysis/ablation/summary.csv)覆盖 12 条轨迹、7 组策略。在 138 次事件中，滞回策略提前命中 39 次，规则策略命中 27 次。代价是静默场景下的误降档从每分钟 0.405 次增至 0.534 次。
+
+**现场验收进度**　已完成实机切档、相机推流和三策略短跑。45 回合独立对照仍待完成。正式采集前，在原训练环境按[现场手册](docs/A-1213.md)用 `--frozen` 核对候选配置，采集后用同一配置验收和汇总。
 
 ## 1. 现在能做什么
 
 | 能力 | 状态 | 命令 |
 |---|---|---|
 | 链路采集（RTT/丢包/RSSI + 模拟码流） | 可用，MP257 实机联调通过 | `python tools\pc_collect.py doctor --board <板子IP>` |
-| 板端运行中切档（`tier` 指令） | 本机回环自测通过，待实链验证 | `python runtime/tests/test_board_tier.py` |
+| 板端运行中切档（`tier` 指令） | 实机四档切换通过，帧号缺口 0 | `python runtime/tests/test_board_tier.py` |
 | 相机推流（IMX335 → H.264 → RTP） | 实链联调通过：30 fps / 720p / 0 丢包（热点阻断时用 TCP 中继） | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 12 条轨迹留一评估、全量重训，旧包留在 `models/` | 见 `models/README.md` |
-| 链路调度器（回放 / 在线，三策略） | 回放可用（`data/` 12 条实测）；在线已在本机回环跑通，待实链验证 | `python scripts/prepare_field.py` |
-| 可视化面板 | 可用（采集回放 / 时间线回放 / 策略对比 / 模型评估 / 数据总览） | `streamlit run panel\app.py` |
+| 链路调度器（回放 / 在线，三策略） | 三策略各 30 秒实链联调通过，独立对照待采集 | `python scripts/prepare_field.py` |
+| 可视化面板 | 可用（总览 / 链路证据 / 决策解释 / 策略对照 / 数据与模型 / 演示脚本） | `streamlit run panel\app.py` |
 | 离线数据分析（分场景 / 阈值扫描） | 可用（`data/` 12 条实测） | `python ml/analyze_thresholds.py` |
 
 ## 2. 文件地图（找不到东西时看这里）
@@ -53,7 +58,7 @@
 | `scripts/field.py` | 打印 45 回合计划、七段切档检查、执行和汇总现场回合 |
 | `scripts/eval_episode.py` | 把回放 / 在线日志汇总成三策略对比表 |
 | `analysis/` | 离线分析产物：报告、分场景表、阈值扫描表与图；三策略回放对比摘要 `p2_policy_summary.csv` |
-| `panel/app.py` | Streamlit 面板：采集回放 / 时间线回放 / 模型评估 / 数据总览 |
+| `panel/app.py` | 六页签答辩面板，按评估来源加载同一套指标 |
 | `scripts/check_contract.py` | 校验文档表格与 `schema/timeline.fields.json` 一致 |
 | `scripts/validate_log.py` | 校验时间线日志（字段、类型、时延自洽、码流阶段的规则） |
 | `scripts/read_log.py` | 读取日志示例 |
@@ -97,7 +102,7 @@ python scripts/field.py plan --end 45
 python -m streamlit run panel/app.py
 ```
 
-准备程序读取 data/ 顶层 12 组配套探测和帧记录，在 ml/artifacts/field/ 下新建时间戳目录，通过 36 份时间线校验后生成 candidate.json。沿用同一环境和目录完成现场实验。调度器独立运行时默认仍指向历史包，使用新模型须同时指定模型与阈值。面板时间线默认从 runtime/ 和 logs/ 读取，面板中的历史模型指标不能替代[本次报告](analysis/field_1213/README.md)。
+准备程序读取 data/ 顶层 12 组配套探测和帧记录，在 ml/artifacts/field/ 下新建时间戳目录，通过 36 份时间线校验后生成 candidate.json。沿用同一环境和目录完成现场实验。调度器独立运行时默认仍指向历史包，使用新模型须同时指定模型与阈值。面板从 runtime/ 和 logs/ 读取时间线。侧栏优先选择本机候选，未训练时展示[仓库评估快照](analysis/field_1213/README.md)。操作说明见[面板手册](docs/05-可视化面板.md)。
 
 ```powershell
 $c = Read-Host "候选 candidate.json 路径"
@@ -120,10 +125,10 @@ python scripts/validate_log.py "runtime/candidate_wall_*.jsonl" --strict
 
 | 阶段 | 负责人 | 已有证据 | 待验收 |
 |---|---|---|---|
-| P0 切档 | A 端发指令、同学维护板端 | 四档控制与应答重试测试 | 实机连续帧、七段实收帧率 |
+| P0 切档 | A 端发指令、同学维护板端 | 实机四档切换通过 | 正式采集前复检 |
 | P1 日志 | A | v0.2 主日志不变，labels.csv 增加目标档与应答 | 实链失败和恢复记录 |
-| P2 预测与调度 | A | 留一评估、全量重训、三策略 36 份回放 | 三策略分别在线运行 |
-| P3 相机 | 同学 | CamStream 与 RTP 工具 | 真画面、负载、视频统计关联 |
+| P2 预测与调度 | A | 84 组离线回放、三策略实链短跑 | 现场效果对照 |
+| P3 相机 | 同学 | 真画面、29 秒视频链路对齐 | 重拍演示视频 |
 | P4 对照 | 共同 | 5 场景 × 3 策略 × 3 轮，顺序已排 | 独立数据与实测结论 |
 | P5 面板 | 同学 | 时间线回放 | 现场展示联调 |
 | P6 交付 | 共同 | 答辩框架和离线证据 | 实验图表、录屏、最终报告 |

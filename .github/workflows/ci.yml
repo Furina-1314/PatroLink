@@ -51,6 +51,8 @@ jobs:
           python runtime/tests/test_policies.py
           python runtime/tests/test_commands.py
           python runtime/tests/test_field.py
+          python scripts/test_field_freeze.py
+          python scripts/test_ablate_field.py
           python runtime/tests/test_features.py
       - name: 调度器：回放冒烟（实测 trace × 三策略 → 严格校验 → 评估摘要）
         run: |
@@ -61,6 +63,7 @@ jobs:
       - name: 面板冒烟（Streamlit AppTest，无需浏览器；逐条打开时间线日志）
         run: |
           pip install --quiet streamlit plotly
+          python tools/test_panel_evidence.py
           python tools/panel_smoke.py
       - name: 调度器：回放、板端 tier 指令、在线闭环（本机回环）
         run: |
