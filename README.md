@@ -13,7 +13,7 @@
 |---|---|---|
 | 链路采集（RTT/丢包/RSSI + 模拟码流） | 可用，MP257 实机联调通过 | `python tools\pc_collect.py doctor --board <板子IP>` |
 | 板端运行中切档（`tier` 指令） | 实机四档切换通过，帧号缺口 0 | `python runtime/tests/test_board_tier.py` |
-| 相机推流（IMX335 → H.264 → RTP） | 经 TCP 中继实测 720p、30 fps | 见 `docs/03-链路与相机采集.md` 第 2 节 |
+| 相机推流（IMX335 → H.264 → RTP） | 实链联调通过：30 fps / 720p / 0 丢包（热点阻断时用 TCP 中继） | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 12 条轨迹留一评估、全量重训，旧包留在 `models/` | 见 `models/README.md` |
 | 链路调度器（回放 / 在线，三策略） | 三策略各 30 秒实链联调通过，独立对照待采集 | `python scripts/prepare_field.py` |
 | 可视化面板 | 可用（总览 / 链路证据 / 决策解释 / 策略对照 / 数据与模型 / 演示脚本） | `streamlit run panel\app.py` |
