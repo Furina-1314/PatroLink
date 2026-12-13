@@ -1,0 +1,10 @@
+{
+  "rtp_frames_csv": "captures\\rtp_joint\\frames.csv",
+  "timeline": "runtime\\p2_online_camjoint_20261213_201235_hysteresis.jsonl",
+  "seconds": 29,
+  "video_mbps_mean": 7.805,
+  "video_fps_mean": 30.0,
+  "link_loss_mean": 0.0,
+  "corr_video_mbps_vs_link_loss": null,
+  "corr_video_mbps_vs_rtt": -0.376
+}

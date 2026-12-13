@@ -37,6 +37,7 @@
 | `tools/rtp_monitor.py` | 相机 RTP 流统计（帧率/码率/丢包/抖动） |
 | `tools/video_preview.py` | 相机画面预览与录制（OpenCV 解码） |
 | `tools/join_video_link.py` | 视频统计与链路时间线按 PC 时钟对齐 |
+| `tools/rtp_tcp_relay.py` | 板端 RTP→TCP 中继（PC 收不到板端 UDP 时使用） |
 | `tools/fake_rtp_sender.py` | 无板端时模拟 RTP，联调监控用 |
 | `tools/panel_smoke.py` | 面板冒烟测试（CI 用；把能选的时间线日志逐条打开） |
 | `tools/board_start.sh` / `board_stop.sh` / `patrolink-node.service` | 板端节点启停与开机自启 |
