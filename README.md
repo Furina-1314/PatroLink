@@ -9,7 +9,7 @@
 
 **离线回放结果**　[汇总表](analysis/ablation/summary.csv)覆盖 12 条轨迹、7 组策略。在 138 次事件中，滞回策略提前命中 39 次，规则策略命中 27 次。代价是静默场景下的误降档从每分钟 0.405 次增至 0.534 次。
 
-**现场验收进度**　已完成实机切档、相机推流和三策略短跑。45 回合独立对照仍待完成。正式采集前，在原训练环境按[现场手册](docs/A-1213.md)用 `--frozen` 核对候选配置，采集后用同一配置验收和汇总。
+**现场验收进度**　已完成实机切档、相机推流和三策略短跑。45 回合独立对照仍待完成。正式采集前，使用[仓库内的正式候选包](models/field_1213/candidate.json)，按[现场手册](docs/A-1213.md)用 `--frozen` 核对候选配置，采集后用同一配置验收和汇总。
 
 ## 1. 现在能做什么
 
@@ -97,12 +97,12 @@ python tools\pc_collect.py run --label test --duration 30 --load 4mbps
 在项目根目录执行。以下步骤无需硬件。
 
 ```powershell
-python scripts/prepare_field.py
+python scripts/field.py check --candidate models/field_1213/candidate.json --frozen
 python scripts/field.py plan --end 45
 python -m streamlit run panel/app.py
 ```
 
-准备程序读取 data/ 顶层 12 组配套探测和帧记录，在 ml/artifacts/field/ 下新建时间戳目录，通过 36 份时间线校验后生成 candidate.json。沿用同一环境和目录完成现场实验。调度器独立运行时默认仍指向历史包，使用新模型须同时指定模型与阈值。面板从 runtime/ 和 logs/ 读取时间线。侧栏优先选择本机候选，未训练时展示[仓库评估快照](analysis/field_1213/README.md)。操作说明见[面板手册](docs/05-可视化面板.md)。
+可选重训命令 `python scripts/prepare_field.py` 读取 data/ 顶层 12 组配套探测和帧记录，在 ml/artifacts/field/ 下新建时间戳目录，通过 36 份时间线校验后生成 candidate.json。正式对照直接使用 models/field_1213/ 下的冻结版本，无需重新训练。调度器独立运行时默认仍指向历史包，使用新模型须同时指定模型与阈值。面板从 runtime/ 和 logs/ 读取时间线。侧栏优先选择本机候选，未训练时展示[仓库评估快照](analysis/field_1213/README.md)。操作说明见[面板手册](docs/05-可视化面板.md)。
 
 ```powershell
 $c = Read-Host "候选 candidate.json 路径"

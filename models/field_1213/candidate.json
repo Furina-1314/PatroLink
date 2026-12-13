@@ -1,0 +1,22 @@
+{
+  "model": "models/field_1213/model.joblib",
+  "sha256": "af3428bc84ca344f57d338702d1d316ae03936238d4658dd8a69fdb9e3b5c148",
+  "threshold": 0.45,
+  "selection": {
+    "model": "hgb",
+    "threshold": "0.45",
+    "recall": "0.5924",
+    "precision": "0.8538",
+    "f1": "0.6995",
+    "quiet_alarms_mean_per_min": "0.481",
+    "quiet_alarms_max_per_min": "1.335",
+    "lead_median_s": "4.2",
+    "lead_p90_s": "5.0",
+    "events_hit": "89",
+    "events_total": "171"
+  },
+  "sklearn": "1.10.0",
+  "numpy": "2.5.5",
+  "python": "3.12.15 (main, Oct  3 2026, 01:05:37) [MSC v.1944 64 bit (AMD64)]",
+  "joblib": "1.6.0"
+}

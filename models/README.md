@@ -1,8 +1,18 @@
 # 训练好的链路风险预测器
 
-本目录存放一次完整训练的产物（模型本体 + 评估结果），供部署与答辩演示直接取用。原始文件是 `ml/artifacts/trace/` 的副本（该目录被 .gitignore 忽略）。
+## 12 月 13 日正式实验
 
-> **历史包**　此目录保留 12 月 5 日版本。旧脚本逐折保存，最后一折会覆盖之前的模型。当前现场使用 `scripts/prepare_field.py` 另行生成的全量候选包及其 candidate.json，见[操作手册](../docs/A-1213.md)。下文指标仅指旧版。不要将旧包与新版特征直接用于正式对照。
+[候选配置](field_1213/candidate.json)指向同目录的全量训练模型，阈值为 0.45。拉取仓库后，按[现场手册](../docs/A-1213.md)准备环境，在仓库根目录运行以下命令。
+
+```powershell
+python scripts/field.py check --candidate models/field_1213/candidate.json --frozen
+```
+
+## 12 月 5 日历史模型
+
+本目录顶层的 `model.joblib` 和评估结果保留供历史复现。原始文件是 `ml/artifacts/trace/` 的副本（该目录被 .gitignore 忽略）。
+
+> **历史包**　旧脚本逐折保存，最后一折会覆盖之前的模型。当前现场使用 `scripts/prepare_field.py` 另行生成的全量候选包及其 candidate.json，见[操作手册](../docs/A-1213.md)。下文指标仅指旧版。不要将旧包与新版特征直接用于正式对照。
 
 ## 1. 这是什么
 

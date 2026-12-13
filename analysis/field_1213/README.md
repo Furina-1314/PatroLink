@@ -1,6 +1,6 @@
 # 12 月 13 日 A 端候选评估
 
-Python 3.12.15、NumPy 2.5.5、scikit-learn 1.10.0、SciPy 1.18.1、joblib 1.6.0，seed 0。运行 `python scripts/prepare_field.py` 生成模型和本目录的评估表。模型留在本地 `ml/artifacts/field/<时间戳>/`，本目录不含二进制模型。候选 SHA-256 为 `af3428bc84ca344f57d338702d1d316ae03936238d4658dd8a69fdb9e3b5c148`。
+Python 3.12.15、NumPy 2.5.5、scikit-learn 1.10.0、SciPy 1.18.1、joblib 1.6.0，seed 0。运行 `python scripts/prepare_field.py` 生成模型和本目录的评估表。正式模型和配置已收录在 [models/field_1213](../../models/field_1213/)。候选 SHA-256 为 `af3428bc84ca344f57d338702d1d316ae03936238d4658dd8a69fdb9e3b5c148`。
 
 ## 预测器
 
