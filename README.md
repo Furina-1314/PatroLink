@@ -30,10 +30,13 @@
 | `docs/04-预测器.md` | 预测器原理、指标口径、训练与结果解读；调度器怎么用概率（第 8 节）、阈值选型（第 10 节）、三策略回放对比（第 11 节） |
 | `docs/05-可视化面板.md` | 面板启动、页签说明（含时间线回放）、数据源 |
 | `docs/06-答辩要点.md` | 对比现有方案、创新点、预设问答 |
+| `docs/B-1213.md` | B 端（同学）联调清单：部署、相机、联合运行、录制 |
 | `docs/调度器开发准备.md` | 调度器的开发规格（已按它实现）：仓库现状、接口、策略规则、日志格式、验收标准 |
 | `tools/board_node.py` | **板端**节点：UDP 探测回显 + 模拟码流（可在运行中切档）+ 链路状态上报 |
 | `tools/pc_collect.py` | **笔记本**采集器：`doctor` 自检、`run` 单条、`plan` 按计划逐条 |
 | `tools/rtp_monitor.py` | 相机 RTP 流统计（帧率/码率/丢包/抖动） |
+| `tools/video_preview.py` | 相机画面预览与录制（OpenCV 解码） |
+| `tools/join_video_link.py` | 视频统计与链路时间线按 PC 时钟对齐 |
 | `tools/fake_rtp_sender.py` | 无板端时模拟 RTP，联调监控用 |
 | `tools/panel_smoke.py` | 面板冒烟测试（CI 用；把能选的时间线日志逐条打开） |
 | `tools/board_start.sh` / `board_stop.sh` / `patrolink-node.service` | 板端节点启停与开机自启 |

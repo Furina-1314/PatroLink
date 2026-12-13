@@ -37,8 +37,9 @@ class RtpMonitor:
         self.dump_h264 = dump_h264
 
         self.frames_csv = (out_dir / "frames.csv").open("w", encoding="utf-8", newline="")
-        self.frame_cols = ["frame_id", "rtp_ts", "first_us", "last_us", "duration_ms",
-                           "packets", "bytes", "lost_packets", "bitrate_kbps", "fps_inst"]
+        self.frame_cols = ["frame_id", "rtp_ts", "first_us", "last_us", "recv_wall_ms",
+                           "duration_ms", "packets", "bytes", "lost_packets",
+                           "bitrate_kbps", "fps_inst"]
         self.writer = csv.DictWriter(self.frames_csv, fieldnames=self.frame_cols)
         self.writer.writeheader()
 
@@ -123,6 +124,7 @@ class RtpMonitor:
             "rtp_ts": self.cur_ts,
             "first_us": self.cur_start,
             "last_us": arrival,
+            "recv_wall_ms": int(time.time() * 1000),
             "duration_ms": round(dur / 1000.0, 3),
             "packets": self.cur_packets,
             "bytes": self.cur_bytes,
