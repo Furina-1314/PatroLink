@@ -465,18 +465,26 @@ def fig_policy_bars(agg: pd.DataFrame):
 
 
 # ---------------------------------------------------------------- UI
-st.title("PatroLink · 链路数据与预测面板")
-st.caption("采集回放 → 时间线回放 → 策略对比 → 模型评估 → 数据总览。数据来自本机 `traces/`、`logs/`、`models/` 与 `analysis/`，不手工补数。")
+st.title("PatroLink · 巡检视觉传输闭环")
+st.caption("总览 → 链路证据 → 决策解释 → 策略对照 → 数据与模型。全部数字来自实测数据与离线评估，不手工补数。")
 
 with st.sidebar:
-    st.header("数据源")
-    traces_dir = st.text_input("traces 目录", str(ROOT / "traces"))
-    artifacts_root = st.text_input("模型产物目录", str(ROOT / "ml" / "artifacts"))
-    if st.button("刷新缓存"):
-        st.cache_data.clear()
-        st.cache_resource.clear()
-        st.rerun()
-
+    st.header("演示导航")
+    st.markdown(
+        """- **总览**：一句话与关键数字
+- **链路证据**：真实 trace 与预测
+- **决策解释**：逐 tick 的动作与原因
+- **策略对照**：三策略回放对比
+- **数据与模型**：数据覆盖与指标
+- **演示脚本**：现场怎么说"""
+    )
+    with st.expander("开发设置（演示时不用改）", expanded=False):
+        traces_dir = st.text_input("traces 目录", str(ROOT / "traces"))
+        artifacts_root = st.text_input("模型产物目录", str(ROOT / "ml" / "artifacts"))
+        if st.button("刷新缓存"):
+            st.cache_data.clear()
+            st.cache_resource.clear()
+            st.rerun()
     trace_files = list_traces(traces_dir)
     using_demo = False
     if not trace_files:
@@ -484,25 +492,49 @@ with st.sidebar:
         if demo:
             trace_files = demo
             using_demo = True
-    st.metric("已采 trace", len(trace_files))
     model_dirs = artifact_dirs(Path(artifacts_root))
     if not model_dirs and (ROOT / "models" / "model.joblib").is_file():
         model_dirs = [ROOT / "models"]
-    st.metric("已训练模型", len(model_dirs))
-
     model_dir = None
     if model_dirs:
         labels = [str(d.relative_to(ROOT)) for d in model_dirs]
-        idx = st.selectbox("选择模型", range(len(labels)),
-                           format_func=lambda i: labels[i])
+        idx = st.selectbox("预测模型", range(len(labels)), format_func=lambda i: labels[i])
         model_dir = str(model_dirs[idx])
-    st.markdown("—")
-    st.caption("提示：先把探针 CSV 放进 traces/，再跑 `ml/train_predictor.py`；两侧都有数据时面板最完整。")
+    st.markdown("---")
+    st.caption("实测数据：2026-11-29 ~ 12-04（12 条 trace）。")
 
-tabs = st.tabs(["采集回放", "时间线回放", "策略对比", "模型评估", "数据总览", "使用说明"])
+tabs = st.tabs(["总览", "链路证据", "决策解释", "策略对照", "数据与模型", "演示脚本"])
 
-# ---------------- Tab 1
+# ---------------- Tab 1: 总览
 with tabs[0]:
+    st.subheader("一句话")
+    st.markdown(
+        "**网络一差，巡检就慢、就瞎。PatroLink 用过去 2 秒的链路历史预测未来 1 秒，"
+        "提前降档，并把每一次决策写进可复核的时间线日志。**")
+    arch = ROOT / "docs" / "images" / "panel-arch.png"
+    if arch.is_file():
+        st.image(str(arch), width="stretch")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("实测链路 trace", "12 条")
+    c2.metric("断连场景 AUC", "0.96")
+    c3.metric("预测提前量中位", "4.4 s")
+    c4.metric("静默误报（阈值 0.50）", "0.38 次/分")
+
+    st.markdown("**三条结论（按证据强度）**")
+    st.dataframe(pd.DataFrame([
+        {"结论": "链路条件可控可复现", "证据": "板端 netem 注入 150 ms / 10%，实测 RTT 155 ms / 丢包 10.1%",
+         "性质": "实链实测"},
+        {"结论": "预测的价值在提前量与断连，不在平均 AUC", "证据": "断连 AUC 0.96；平均口径 0.73，与规则基线持平",
+         "性质": "留一 trace 评估"},
+        {"结论": "预测前馈降低静默误降、代价是切换变多", "证据": "静默误降 0.41 → 0.02 次/分，切换 3.11 → 3.85 次/分",
+         "性质": "样本内回放，待实链"},
+    ]), width="stretch", hide_index=True)
+    st.caption("口径：预测与策略结论来自 `analysis/`（留一 trace 回放）；实链对照实验在 P4 阶段补。"
+               "评委追问时先说明“哪些是实测、哪些是回放”。")
+
+# ---------------- Tab 2: 链路证据
+with tabs[1]:
+    st.subheader("链路证据：一条真实 trace 与预测")
     if using_demo:
         st.warning("当前显示的是**合成演示数据**（traces/demo）——只用于预览面板；"
                    "真实数据放进 traces/ 后会自动切换。")
@@ -559,8 +591,9 @@ with tabs[0]:
                 "- **再指橙线**：模型概率在背景之前抬头，说明它提前看到了；\n"
                 "- **最后指 RTT/RSSI**：恶化前 1–2 s，RTT 先抬、RSSI 先掉、丢包最后才来——这就是可用的前兆。")
 
-# ---------------- Tab 2: 时间线回放
-with tabs[1]:
+# ---------------- Tab 3: 决策解释
+with tabs[2]:
+    st.subheader("决策解释：这一帧为什么降级")
     files = timeline_files()
     if not files:
         st.info("还没有时间线日志。调度器每跑一个回合写一份 `runtime/<run_id>.jsonl`"
@@ -594,20 +627,25 @@ with tabs[1]:
             st.dataframe(dec, width="stretch", hide_index=True)
 
             st.markdown("**单 tick 详情**")
-            idx = st.selectbox("选择 tick", options=list(range(len(ticks))))
-            st.caption(f"t={ticks['t_s'].iloc[idx]:.2f}s ｜ frame_id={ticks['frame_id'].iloc[idx] if 'frame_id' in ticks else '-'}")
+            if "act_name" in ticks.columns:
+                ch = ticks["act_name"].astype(str).ne(ticks["act_name"].astype(str).shift(1))
+                change_idx = [int(i) for i in ticks.index[ch.fillna(False)][1:]] or [0]
+            else:
+                change_idx = [0]
+            idx = st.selectbox("选择 tick（默认跳到第一次动作切换）",
+                               options=list(range(len(ticks))), index=change_idx[0])
             row = ticks.iloc[idx]
-            info = json.loads(row.to_json())
-            st.json(info)
+            st.caption(f"t={row['t_s']:.2f}s ｜ frame_id={row['frame_id'] if 'frame_id' in ticks else '-'}")
             reason = row.get("why") or row.get("act_reason")
             if reason:
-                st.info(f"这一刻选择 `{row.get('act_name')}` 的原因：{reason}")
-            else:
-                st.caption("这份日志没有 `act_reason/why` 字段（v0.1 帧级日志）；"
-                           "接入决策字段后，这里会显示“为什么降级”。")
+                st.success(f"**为什么这样做：{row.get('act_name')}** — {reason}")
+            info = json.loads(row.to_json())
+            with st.expander("查看该 tick 的全部字段", expanded=False):
+                st.json(info)
 
-# ---------------- Tab 3: 策略对比
-with tabs[2]:
+# ---------------- Tab 4: 策略对照
+with tabs[3]:
+    st.subheader("策略对照：三策略在同一批 trace 上回放")
     ps = policy_summary()
     if ps.empty:
         st.info("""还没有策略回放汇总。生成方法：
@@ -625,8 +663,9 @@ with tabs[2]:
         with st.expander("逐 trace 明细"):
             st.dataframe(ps, width="stretch", hide_index=True)
 
-# ---------------- Tab 4: 模型评估
-with tabs[3]:
+# ---------------- Tab 5: 数据与模型
+with tabs[4]:
+    st.subheader("数据与模型")
     if not model_dirs:
         st.info("还没有训练产物。先跑：\n\n"
                 "`python ml/build_dataset.py --traces \"traces/probe_*.csv\"`\n\n"
@@ -713,8 +752,8 @@ with tabs[3]:
                     else:
                         st.caption("未生成该图（训练时加了 --no-plot？）")
 
-# ---------------- Tab 5: 数据总览
-with tabs[4]:
+    st.markdown("---")
+    st.subheader("数据总览：覆盖与质量")
     man = manifest_df(traces_dir)
     if not man.empty:
         st.subheader("采集记账表（manifest.csv）")
@@ -755,30 +794,39 @@ with tabs[4]:
         st.markdown(f"- 共 {len(trace_files)} 条，合计 {total_s/60:.1f} 分钟，{total_n} 个包；"
                     f"约 {total_n/20/0.2:.0f} 个滑窗样本（20 Hz、步长 0.2 s）")
 
-# ---------------- Tab 6: 使用说明
+# ---------------- Tab 6: 演示脚本
 with tabs[5]:
     st.markdown(
         """
-### 演示时怎么点（3 分钟版）
+### 60 秒讲法
 
-1. **侧边栏**确认已采 trace 数、已训练模型数；
-2. **采集回放**：选 `wall_5m` → RTT 台阶 + 橙色恶化区间；再选 `good_desk` → 曲线平稳（对比出"位置真的影响链路"）；
-3. **时间线回放**：选一条调度器日志（`runtime/*.jsonl`）→ 绿虚线是动作切换，橙线是预测概率；看下方"决策记录"和"单 tick 详情"，
-   回答"**这一帧为什么降级**"（`act_reason` / `why`）；
-4. **策略对比**：三种策略的回放汇总——预测策略把静默误降从 0.41 降到 0.02 次/分，但切换更频繁；
-5. **模型评估**：看模型 vs 基线的 F1/误报，再看"离线阈值扫描"给出的建议阈值（0.50）——说明阈值不是拍脑袋；
-6. **数据总览**：manifest 的逐条记录与场景覆盖。
+1. **问题**：巡检机器人靠无线链路，网络一差，画质和时延都保不住；传统做法是卡了再降，掉的那一下必然丢帧。
+2. **装置**：一块 STM32MP257 板端节点（20 Hz UDP 探测 + 可控打流），配 2.4 GHz WiFi 和板端 `netem` 注入，同一链路条件可以反复复现。
+3. **方法**：用过去 2 秒的 RTT/丢包/RSSI 预测未来 1 秒是否恶化；调度器据此提前降档，升档带滞回。
+4. **证据**：12 条实测 trace、19,335 个样本；断连场景 AUC 0.96，提前量中位 4.4 秒；阈值 0.50 时静默误报 0.38 次/分。
+5. **边界**：预测平均 AUC 与规则基线持平，策略收益目前是样本内回放，实链对照在下一阶段补——这一点我们主动写明。
 
-### 这个面板和最终系统什么关系
+### 现场操作顺序
 
-- 采集回放：链路 trace（`traces/probe_*.csv`）；
-- 时间线回放：调度器的回合日志（`logs/*.jsonl`、`runtime/*.jsonl`，字段契约见 `docs/01-日志字段.md`）；
-- 模型评估：`models/` + `analysis/` 的离线结果；
-- 数据总览：`manifest.csv`。
+1. **总览**：先指架构图，讲“端 → 链路 → 预测 → 调度 → 日志”闭环，再指四个数字；
+2. **链路证据**：选 `wall_5m`（隔墙，RTT 台阶）与 `good_desk`（平稳）作对比，指出橙色背景前的预测抬头与提前量；
+3. **决策解释**：选 wall_5m 的 hysteresis 日志，指一次“预测 0.88 → 降档”的记录，念出 `act_reason` 与 `why`；
+4. **策略对照**：讲静默误降从 0.41 降到 0.02，同时承认切换变多、实链未验；
+5. **数据与模型**：指 12 条 trace 的覆盖与留一指标，说明图表都能从仓库数据复现。
+
+### 评委可能追问
+
+| 问题 | 回答要点 |
+|---|---|
+| 预测准吗？ | 断连 0.96，平均与规则持平；价值在提前量和低误报，不在“更准的模型”。 |
+| 阈值怎么定的？ | 留一样本外扫描，约束静默误报 ≤0.5 次/分取最高召回；0.45~0.50 都可用。 |
+| 和已有方案的区别？ | 真实链路可复现 + 预测前馈 + 决策日志可复核，不是又一个大屏。 |
+| 数据是不是自造的？ | 12 条真实 WiFi 采集，带距离/遮挡/注入参数；注入与合成只用于扩增和联调。 |
+| 局限？ | 类 URLLC 的 WiFi，不是 5G 专网；单机器人；策略收益待实链对照。 |
 
 ### 不做什么
 
-- 不手工补数：所有曲线都从 CSV/JSON 现算；
-- 不把面板做成装饰：每张图都对应一个可回答的问题（哪条链路、何时恶化、提前多久、为何降级）。
+- 不手工补数：所有曲线从 `data/`、`runtime/`、`analysis/` 现算；
+- 不在评委面前演示调参：所有参数已冻结在仓库里，现场只切换预置日志与 trace。
 """
     )
