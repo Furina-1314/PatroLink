@@ -38,16 +38,24 @@ def main() -> int:
         print(f"缺少页签：{missing}（实际 {labels}）")
         return 1
 
-    # 时间线回放：把下拉框里的日志逐条选一遍。每跑一次界面会重建，所以每次都重新找下拉框
-    box = next((s for s in at.selectbox if s.label == "选择时间线日志"), None)
+    expected = {str(p.relative_to(ROOT)) for d in ("runtime", "logs")
+                for p in (ROOT / d).glob("*.jsonl")}
+    def picker():
+        return next((s for s in at.radio if s.label == "选择时间线日志"), None)
+
+    box = picker()
+    if not expected or box is None or set(box.options) != expected:
+        print("时间线控件缺失或日志列表不完整", expected)
+        return 1
     opened = 0
-    for i in range(len(box.options) if box else 0):
-        box = next(s for s in at.selectbox if s.label == "选择时间线日志")
-        box.select(i)
+    for name in sorted(expected):
+        picker().set_value(name)
         at.run()
-        if at.exception:
-            print(f"时间线回放打开第 {i} 份日志（{box.options[i]}）时抛异常：")
-            print(exceptions(at))
+        if at.exception or picker() is None or picker().value != name:
+            print(f"未能打开 {name}：{exceptions(at)}")
+            return 1
+        if not any(m.label == "tick 数" and int(m.value) > 0 for m in at.metric):
+            print(f"未渲染有效的 tick：{name}")
             return 1
         opened += 1
 

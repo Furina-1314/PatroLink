@@ -1,20 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PatroLink 可视化面板（Streamlit）。
-
-六个页签：
-    1) 采集回放：一条 trace 的 RTT/RSSI/丢包曲线 + 恶化区间 + 模型预测概率 + 提前量
-    2) 时间线回放：读 timeline.jsonl，按 tick 画链路/预测/动作/耗时，回答"这一帧为何降级"
-    3) 策略对比：rule / lookahead / hysteresis 三策略回放汇总（analysis/p2_policy_summary.csv）
-    4) 模型评估：AUC/F1/误报/提前量对比（含基线）、ROC/PR、离线阈值扫描
-    5) 数据总览：manifest 记账表、场景覆盖、缺失项提醒
-    6) 使用说明：演示时怎么点、怎么说
-
-运行：
-    pip install -r requirements.txt        # 含 streamlit / plotly
-    streamlit run panel/app.py
-    浏览器打开 http://localhost:8501
-"""
+"""PatroLink 六页签演示面板，运行 python -m streamlit run panel/app.py。"""
 from __future__ import annotations
 
 import json
@@ -29,6 +15,8 @@ from plotly.subplots import make_subplots
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ml"))
+sys.path.insert(0, str(ROOT / "panel"))
+from evidence import load_evidence
 from build_dataset import FEATURES, compute_rows, load_trace  # noqa: E402
 
 NAVY = "#2F5597"
@@ -58,7 +46,7 @@ def load_trace_df(path_str: str) -> pd.DataFrame:
     for col in ("rtt_ms", "rssi_dbm"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df["lost"] = pd.to_numeric(df["lost"], errors="coerce").fillna(1).astype(int)
-    df = df.sort_values("wall_ms").reset_index(drop=True)
+    df = df.sort_values("wall_ms", kind="stable").reset_index(drop=True)
     df["t_s"] = (df["wall_ms"] - df.loc[0, "wall_ms"]) / 1000.0
     return df
 
@@ -92,20 +80,9 @@ def artifact_dirs(artifacts_root: Path):
 
 
 @st.cache_resource(show_spinner=False)
-def load_bundle(model_path: str) -> dict:
+def load_bundle(model_path: str, version: int) -> dict:
     import joblib
     return joblib.load(model_path)
-
-
-@st.cache_data(show_spinner=False)
-def metrics_of(dir_str: str) -> dict:
-    p = Path(dir_str) / "metrics.json"
-    if not p.is_file():
-        return {}
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
 
 
 # ---------------------------------------------------------------- 计算
@@ -119,7 +96,7 @@ def trace_arrays(df: pd.DataFrame):
     }
 
 
-def predict_trace(df: pd.DataFrame, bundle: dict):
+def predict_trace(df: pd.DataFrame, bundle: dict, threshold: float):
     arr = trace_arrays(df)
     w = float(bundle.get("window_s", 2.0))
     h = float(bundle.get("horizon_s", 1.0))
@@ -137,7 +114,7 @@ def predict_trace(df: pd.DataFrame, bundle: dict):
         "t": np.array([r["t_s"] for r in rows]),
         "p": p,
         "y": np.array([r["label"] for r in rows], dtype=int),
-        "thr": float(bundle.get("threshold", 0.5)),
+        "thr": threshold,
         "rtt_thresh": float(bundle.get("rtt_thresh", 80.0)),
         "loss_thresh": float(bundle.get("loss_thresh", 0.03)),
         "w": w, "h": h, "s": s,
@@ -210,33 +187,6 @@ def actual_segments(t, rtt_smooth, loss_smooth, rtt_th, loss_th):
     return segs
 
 
-def lead_times(df: pd.DataFrame, pred: dict, lookback: float = 5.0):
-    """真实恶化区间起点 之前，最早被预测到的时间差（秒）。"""
-    t_raw = df["t_s"].to_numpy(dtype=float)
-    rtt = df["rtt_ms"].to_numpy(dtype=float)
-    lost = df["lost"].to_numpy(dtype=int)
-    dt = float(np.nanmedian(np.diff(t_raw))) if len(t_raw) > 2 else 0.05
-    k = max(1, int(round(2.0 / dt)))
-    rtt_s = rolling_mean(rtt, k)
-    loss_s = rolling_mean(lost.astype(float), k)
-    rtt_th = float(pred.get("rtt_thresh", 80.0))
-    loss_th = float(pred.get("loss_thresh", 0.03))
-    segs = actual_segments(t_raw, rtt_s, loss_s, rtt_th, loss_th)
-
-    leads = []
-    for seg_start, _ in segs:
-        before = np.where(pred["t"] < seg_start)[0]
-        first = None
-        for j in before[::-1]:
-            if pred["t"][j] < seg_start - lookback:
-                break
-            if pred["p"][j] >= pred["thr"]:
-                first = float(pred["t"][j])
-        if first is not None:
-            leads.append(seg_start - first)
-    return leads
-
-
 def fig_replay(df: pd.DataFrame, pred: dict | None, window: tuple[float, float]):
     t = df["t_s"].to_numpy()
     rtt = df["rtt_ms"].to_numpy(dtype=float)
@@ -249,7 +199,8 @@ def fig_replay(df: pd.DataFrame, pred: dict | None, window: tuple[float, float])
 
     rtt_th = float(pred.get("rtt_thresh", 80.0)) if pred else 80.0
     loss_th = float(pred.get("loss_thresh", 0.03)) if pred else 0.03
-    segs = actual_segments(t, rtt_smooth, loss_smooth, rtt_th, loss_th)
+    segs = (degradation_segments(pred["t"], pred["y"]) if pred is not None else
+            actual_segments(t, rtt_smooth, loss_smooth, rtt_th, loss_th))
 
     fig = make_subplots(rows=3, cols=1, shared_xaxes=True,
                         row_heights=[0.52, 0.28, 0.20], vertical_spacing=0.06,
@@ -257,9 +208,9 @@ def fig_replay(df: pd.DataFrame, pred: dict | None, window: tuple[float, float])
                         subplot_titles=("RTT 与预测概率", "RSSI", "丢包率（2s 平滑）"))
     for x0, x1 in segs:
         fig.add_vrect(x0=x0, x1=x1, fillcolor=DEGRADE_FILL, line_width=0,
-                      layer="below", row=1, col=1)
+                      layer="below", row=1, col=1, exclude_empty_subplots=False)
         fig.add_vrect(x0=x0, x1=x1, fillcolor=DEGRADE_FILL, line_width=0,
-                      layer="below", row=2, col=1)
+                      layer="below", row=2, col=1, exclude_empty_subplots=False)
 
     fig.add_trace(go.Scatter(x=t, y=rtt, mode="markers", name="RTT 采样",
                              marker=dict(size=3, color=NAVY, opacity=0.30)),
@@ -371,7 +322,7 @@ def fig_timeline(t: pd.DataFrame):
         rows=3, cols=1, shared_xaxes=True,
         row_heights=[0.46, 0.28, 0.26], vertical_spacing=0.07,
         specs=[[{"secondary_y": True}], [{}], [{"secondary_y": True}]],
-        subplot_titles=("链路 RTT 与预测概率", "单帧端到端耗时", "奖励 / 丢包"))
+        subplot_titles=("链路 RTT 与预测概率", "执行耗时（码流阶段为调度耗时）", "奖励 / 丢包"))
     x = t["t_s"]
     if "link_rtt_ms" in cols:
         fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["link_rtt_ms"], errors="coerce"),
@@ -387,7 +338,7 @@ def fig_timeline(t: pd.DataFrame):
                           row=1, col=1)
     if "exec_t_total_ms" in cols:
         fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["exec_t_total_ms"], errors="coerce"),
-                                 name="端到端耗时", line=dict(color=TEAL, width=1.6)),
+                                 name="执行耗时（ms）", line=dict(color=TEAL, width=1.6)),
                       row=2, col=1)
     elif "infer_time_ms" in cols:
         fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(t["infer_time_ms"], errors="coerce"),
@@ -426,14 +377,6 @@ POLICY_LABEL = {"rule": "规则基线", "lookahead": "一步前瞻", "hysteresis
 POLICY_COLOR = {"rule": GRAY, "lookahead": ORANGE, "hysteresis": NAVY}
 
 
-@st.cache_data(show_spinner=False)
-def policy_summary() -> pd.DataFrame:
-    p = ROOT / "analysis" / "p2_policy_summary.csv"
-    if not p.is_file():
-        return pd.DataFrame()
-    return pd.read_csv(p, encoding="utf-8-sig")
-
-
 def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for name, g in df.groupby("policy"):
@@ -441,7 +384,7 @@ def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
         events = float(pd.to_numeric(g["events"], errors="coerce").fillna(0).sum())
         lead = pd.to_numeric(g["lead_median_s"], errors="coerce").dropna()
         q = g[pd.to_numeric(g["quiet"], errors="coerce") == 1]
-        fd_src = q if len(q) else g
+        fd_src = q
         rows.append({
             "策略": name,
             "说明": POLICY_LABEL.get(name, name),
@@ -450,7 +393,7 @@ def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
             "平均发送 Mbps": round(float(pd.to_numeric(g["wire_mbps_mean"], errors="coerce").mean()), 2),
             "切换/分": round(float(pd.to_numeric(g["switch_per_min"], errors="coerce").mean()), 2),
             "降档/分": round(float(pd.to_numeric(g["down_per_min"], errors="coerce").mean()), 2),
-            "提前量中位 s": round(float(lead.median()), 2) if len(lead) else None,
+            "各轨迹提前量中位数的中位数 s": round(float(lead.median()), 2) if len(lead) else None,
         })
     return pd.DataFrame(rows)
 
@@ -479,7 +422,7 @@ with st.sidebar:
 - **演示脚本**：现场怎么说"""
     )
     with st.expander("开发设置（演示时不用改）", expanded=False):
-        traces_dir = st.text_input("traces 目录", str(ROOT / "traces"))
+        traces_dir = st.text_input("traces 目录", str(ROOT / "data"))
         artifacts_root = st.text_input("模型产物目录", str(ROOT / "ml" / "artifacts"))
         if st.button("刷新缓存"):
             st.cache_data.clear()
@@ -492,16 +435,38 @@ with st.sidebar:
         if demo:
             trace_files = demo
             using_demo = True
-    model_dirs = artifact_dirs(Path(artifacts_root))
-    if not model_dirs and (ROOT / "models" / "model.joblib").is_file():
-        model_dirs = [ROOT / "models"]
-    model_dir = None
-    if model_dirs:
-        labels = [str(d.relative_to(ROOT)) for d in model_dirs]
-        idx = st.selectbox("预测模型", range(len(labels)), format_func=lambda i: labels[i])
-        model_dir = str(model_dirs[idx])
-    st.markdown("---")
-    st.caption("实测数据：2026-11-29 ~ 12-04（12 条 trace）。")
+    archive = ROOT / "analysis" / "field_1213"
+    candidates = [d for d in reversed(artifact_dirs(Path(artifacts_root)))
+                  if (d / "candidate.json").is_file()]
+    sources = candidates + [archive]
+    labels = [f"本机候选 · {d.name}" for d in candidates] + ["仓库评估 · 12 月 13 日"]
+    selected = st.selectbox("评估来源", range(len(sources)), format_func=labels.__getitem__)
+    source = sources[selected]
+    model_dir = source if source != archive else None
+    try:
+        metrics, ps, sweep, point = load_evidence(source)
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        st.error(f"评估数据不可用，请检查来源或切换到仓库评估。{exc}")
+        st.stop()
+    threshold = float(point["threshold"])
+    st.caption(f"调度阈值 {threshold:.2f} · 轨迹留一评估与样本内回放")
+    if not model_dir:
+        st.caption("仓库评估仅含统计表。运行 scripts/prepare_field.py 后可选本机候选并查看预测曲线。")
+
+deployment = metrics["deployment"]
+count = len(deployment["train_traces"])
+outage = next((f["hgb"]["auc"] for f in metrics["folds"] if "outage_far" in f["fold"]), None)
+outage_text = "—" if outage is None else f"{outage:.4f}"
+lead_text = "—" if pd.isna(point.lead_median_s) else f"{point.lead_median_s:.1f} s"
+alarm_text = f"{point.quiet_alarms_mean_per_min:.3f} 次/分"
+auc_text = (f"断连 AUC {outage_text}，平均 AUC 为 HGB {metrics['models']['hgb']['auc_mean']:.4f}、"
+            f"规则 {metrics['models']['rule']['auc_mean']:.4f}")
+agg = policy_aggregate(ps)
+policy_rows = agg.set_index("策略")
+def comparison(key):
+    return " → ".join(f"{policy_rows.loc[name, key]:.2f}" for name in ("rule", "lookahead"))
+tradeoff = (f"规则 → 前瞻：静默误降 {comparison('静默误降/分')} 次/分，"
+            f"切换 {comparison('切换/分')} 次/分")
 
 tabs = st.tabs(["总览", "链路证据", "决策解释", "策略对照", "数据与模型", "演示脚本"])
 
@@ -515,36 +480,31 @@ with tabs[0]:
     if arch.is_file():
         st.image(str(arch), width="stretch")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("实测链路 trace", "12 条")
-    c2.metric("断连场景 AUC", "0.96")
-    c3.metric("预测提前量中位", "4.4 s")
-    c4.metric("静默误报（阈值 0.50）", "0.38 次/分")
-
-    st.markdown("**三条结论（按证据强度）**")
+    c1.metric("实测链路 trace", f"{count} 条")
+    c2.metric("断连场景 AUC", outage_text)
+    c3.metric("命中事件提前量中位", lead_text)
+    c4.metric(f"静默误报（阈值 {threshold:.2f}）", alarm_text)
     st.dataframe(pd.DataFrame([
-        {"结论": "链路条件可控可复现", "证据": "板端 netem 注入 150 ms / 10%，实测 RTT 155 ms / 丢包 10.1%",
-         "性质": "实链实测"},
-        {"结论": "预测的价值在提前量与断连，不在平均 AUC", "证据": "断连 AUC 0.96；平均口径 0.73，与规则基线持平",
-         "性质": "留一 trace 评估"},
-        {"结论": "预测前馈降低静默误降、代价是切换变多", "证据": "静默误降 0.41 → 0.02 次/分，切换 3.11 → 3.85 次/分",
-         "性质": "样本内回放，待实链"},
+        {"性质": "实测数据", "证据": f"{count} 条轨迹，{deployment['train_rows']:,} 个训练窗口"},
+        {"性质": "留一评估", "证据": auc_text},
+        {"性质": "样本内回放", "证据": tradeoff},
     ]), width="stretch", hide_index=True)
-    st.caption("口径：预测与策略结论来自 `analysis/`（留一 trace 回放）；实链对照实验在 P4 阶段补。"
-               "评委追问时先说明“哪些是实测、哪些是回放”。")
+    st.caption(f"非静默轨迹提前预警 {int(point.events_hit)}/{int(point.events_total)}。"
+               "预测未来 1 秒，提前量取事件前 5 秒内首次预警到事件的距离。实链策略收益待验证。")
 
 # ---------------- Tab 2: 链路证据
 with tabs[1]:
     st.subheader("链路证据：一条真实 trace 与预测")
     if using_demo:
         st.warning("当前显示的是**合成演示数据**（traces/demo）——只用于预览面板；"
-                   "真实数据放进 traces/ 后会自动切换。")
+                   "请在开发设置中切换到实测目录。")
     if not trace_files:
         st.info("还没有采集数据。先按 `docs/03-链路与相机采集.md` 跑：\n\n"
                 "`python tools/pc_collect.py run --board <板子IP>`")
     else:
         names = [Path(f).stem for f in trace_files]
         sel = st.selectbox("选择一条 trace", range(len(names)),
-                           format_func=lambda i: names[i])
+                           format_func=names.__getitem__)
         path = trace_files[sel]
         df = load_trace_df(path)
         meta = load_meta(path).get("dataset", {})
@@ -566,34 +526,30 @@ with tabs[1]:
         bundle = None
         if model_dir:
             try:
-                bundle = load_bundle(str(Path(model_dir) / "model.joblib"))
+                model_path = model_dir / "model.joblib"
+                bundle = load_bundle(str(model_path), model_path.stat().st_mtime_ns)
             except Exception as exc:
                 st.warning(f"模型加载失败：{exc}")
-        pred = predict_trace(df, bundle) if bundle else None
+        pred = predict_trace(df, bundle, threshold) if bundle else None
 
         fig = fig_replay(df, pred, (lo, hi))
         st.plotly_chart(fig, width="stretch")
 
         if pred is not None:
-            leads = lead_times(df, pred)
+            leads = lead_times(pred)
             m1, m2, m3 = st.columns(3)
             m1.metric("预测覆盖", f"{len(pred['t'])} 个窗口")
             m2.metric("提前量中位", f"{np.median(leads):.1f} s" if leads else "—")
             m3.metric("判定阈值", f"{pred['thr']:.2f}")
-            st.caption("橙色背景 = 真实恶化窗口（由未来 1 s 的 RTT/丢包算出）；橙线 = 模型预测概率，"
-                       "线在背景之前抬起就是“提前预警”。")
+            st.caption("背景表示未来 1 秒内的恶化标签。事件前 5 秒内概率达到调度阈值才计为预警。")
         else:
-            st.caption("橙色背景 = 真实恶化窗口。侧边栏选一个已训练模型，可叠加预测概率曲线。")
-
-        with st.expander("看这张图该说什么（答辩口径）"):
-            st.markdown(
-                "- **先指背景**：这些橙色区间是“真的变差了”的时间段；\n"
-                "- **再指橙线**：模型概率在背景之前抬头，说明它提前看到了；\n"
-                "- **最后指 RTT/RSSI**：恶化前 1–2 s，RTT 先抬、RSSI 先掉、丢包最后才来——这就是可用的前兆。")
+            st.caption("背景依据 2 秒平滑指标。未加载候选模型，仅展示链路测量值。")
+        if pred is not None:
+            st.caption("此处为单条轨迹的模型回放。总览的提前量来自留一评估。")
 
 # ---------------- Tab 3: 决策解释
 with tabs[2]:
-    st.subheader("决策解释：这一帧为什么降级")
+    st.subheader("决策解释：这一拍为什么切档")
     files = timeline_files()
     if not files:
         st.info("还没有时间线日志。调度器每跑一个回合写一份 `runtime/<run_id>.jsonl`"
@@ -602,7 +558,17 @@ with tabs[2]:
     else:
         names = [str(Path(f).relative_to(ROOT)) for f in files]
         sel = st.radio("选择时间线日志", options=names, index=0)
-        raw = load_timeline(files[names.index(sel)])
+        timeline_path = Path(files[names.index(sel)])
+        meta_path = timeline_path.with_suffix(".meta.json")
+        if meta_path.is_file():
+            log_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            log_threshold = log_meta.get("threshold")
+            st.caption(f"日志策略 {log_meta.get('policy')} · 阈值 {log_threshold} · 模型 {log_meta.get('model_hash')}")
+            if log_threshold is not None and log_threshold != threshold:
+                st.warning("此日志阈值和所选评估不同，请勿混用。")
+        else:
+            st.caption("独立样例或未附元数据的日志，无法确认其模型与所选评估一致。")
+        raw = load_timeline(str(timeline_path))
         ticks = timeline_ticks(raw)
         if ticks.empty:
             st.warning("这份日志里没有 `event=tick` 的记录。")
@@ -614,9 +580,11 @@ with tabs[2]:
             if "act_name" in ticks.columns:
                 c3.metric("动作切换", int(switched_mask(ticks).sum()))
             if "pred_p_degrade_1s" in ticks.columns:
-                c4.metric("最高 P(恶化)", f"{pd.to_numeric(ticks['pred_p_degrade_1s'], errors='coerce').max():.2f}")
+                peak = pd.to_numeric(ticks["pred_p_degrade_1s"], errors="coerce").max()
+                c4.metric("最高 P(恶化)", "—" if pd.isna(peak) else f"{peak:.2f}")
 
             st.plotly_chart(fig_timeline(ticks), width="stretch")
+            st.caption("码流阶段耗时为调度计算及控制指令等待时间，不能用作相机到显示的端到端时延。")
             st.caption("绿虚线 = 动作切换时刻（降档、升档、暂停、重启）；橙线 = 预测概率（右轴）。"
                        "回答“为何降级”看下面的决策表和单 tick 详情。")
 
@@ -627,11 +595,7 @@ with tabs[2]:
             st.dataframe(dec, width="stretch", hide_index=True)
 
             st.markdown("**单 tick 详情**")
-            if "act_name" in ticks.columns:
-                ch = ticks["act_name"].astype(str).ne(ticks["act_name"].astype(str).shift(1))
-                change_idx = [int(i) for i in ticks.index[ch.fillna(False)][1:]] or [0]
-            else:
-                change_idx = [0]
+            change_idx = ticks.index[switched_mask(ticks)].tolist() or [0]
             idx = st.selectbox("选择 tick（默认跳到第一次动作切换）",
                                options=list(range(len(ticks))), index=change_idx[0])
             row = ticks.iloc[idx]
@@ -646,111 +610,29 @@ with tabs[2]:
 # ---------------- Tab 4: 策略对照
 with tabs[3]:
     st.subheader("策略对照：三策略在同一批 trace 上回放")
-    ps = policy_summary()
-    if ps.empty:
-        st.info("""还没有策略回放汇总。生成方法：
+    st.subheader("三策略回放汇总（样本内自检）")
+    st.dataframe(agg, width="stretch", hide_index=True)
+    st.plotly_chart(fig_policy_bars(agg), width="stretch")
+    st.caption(f"{labels[selected]} · {tradeoff}。按轨迹等权平均，静默误降仅统计 quiet=1。")
+    with st.expander("逐 trace 明细"):
+        st.dataframe(ps, width="stretch", hide_index=True)
 
-`python runtime/episode.py --mode replay --trace data/probe_wall_5m_*.csv --out runtime`
-
-`python scripts/eval_episode.py "runtime/p2_replay_*.jsonl" --out analysis/p2_policy_summary.csv`""")
-    else:
-        agg = policy_aggregate(ps)
-        st.subheader("三策略回放汇总（样本内自检，非实链结论）")
-        st.dataframe(agg, width="stretch", hide_index=True)
-        st.plotly_chart(fig_policy_bars(agg), width="stretch")
-        st.caption("数据来自 `analysis/p2_policy_summary.csv`；预测策略降低静默误降，但切换更频繁，"
-                   "提前命中未超过规则基线——答辩时按这个口径如实表述。")
-        with st.expander("逐 trace 明细"):
-            st.dataframe(ps, width="stretch", hide_index=True)
-
-# ---------------- Tab 5: 数据与模型
 with tabs[4]:
-    st.subheader("数据与模型")
-    if not model_dirs:
-        st.info("还没有训练产物。先跑：\n\n"
-                "`python ml/build_dataset.py --traces \"traces/probe_*.csv\"`\n\n"
-                "`python ml/train_predictor.py --data ml/artifacts/dataset.csv --split trace`")
-    else:
-        metrics = metrics_of(model_dir)
-        if not metrics:
-            st.warning("该模型目录下没有 metrics.json")
-        else:
-            st.subheader("模型 vs 基线（各 fold 平均）")
-            rows = []
-            for name, v in metrics.get("models", {}).items():
-                rows.append({
-                    "模型": name,
-                    "AUC": v.get("auc_mean"),
-                    "F1": v.get("f1_mean"),
-                    "Recall": v.get("recall_mean"),
-                    "PR-AUC": v.get("pr_auc_mean"),
-                })
-            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-
-            fig = fig_metric_bars(metrics)
-            if fig is not None:
-                st.plotly_chart(fig, width="stretch")
-
-            lead = metrics.get("lead_time_s")
-            quiet = []
-            for f in metrics.get("folds", []):
-                if f.get("quiet"):
-                    for m in ("rule", "logreg", "hgb"):
-                        src = f.get(m) or f["baselines"].get(m)
-                        if src:
-                            quiet.append({"trace": f["fold"], "模型": m,
-                                          "误报/分钟": src.get("alarms_per_min")})
-            cc1, cc2 = st.columns([1, 1])
-            with cc1:
-                st.markdown("**预测提前量**")
-                if lead:
-                    st.metric("中位数", f"{lead.get('median')} s")
-                    st.caption(f"P90 {lead.get('p90')} s ｜ 事件数 {lead.get('n_events')}")
-                else:
-                    st.caption("该划分下没有统计到提前量")
-            with cc2:
-                st.markdown("**静默 trace 的误报率**")
-                if quiet:
-                    st.dataframe(pd.DataFrame(quiet), width="stretch", hide_index=True)
-                else:
-                    st.caption("本次划分没有静默 trace（建议下次采 2 条全程良好的）")
-
-            sweep_csv = ROOT / "analysis" / "threshold_sweep.csv"
-            scenario_csv = ROOT / "analysis" / "scenario_metrics.csv"
-            if sweep_csv.is_file():
-                st.markdown("---")
-                st.subheader("离线阈值扫描（`analysis/`）")
-                sw = pd.read_csv(sweep_csv)
-                sel_model = st.selectbox("扫描模型", sorted(sw["model"].unique()),
-                                         key="sweep_model")
-                sub = sw[sw["model"] == sel_model]
-                st.dataframe(sub, width="stretch", hide_index=True)
-                img = ROOT / "analysis" / "threshold_sweep.png"
-                if img.is_file():
-                    st.image(str(img), width="stretch")
-                rates = pd.to_numeric(sub["quiet_alarms_mean_per_min"], errors="coerce")
-                ok = sub[rates <= 0.5]
-                if not ok.empty:
-                    best = ok.sort_values("recall", ascending=False).iloc[0]
-                    st.success(
-                        f"建议阈值 {best['threshold']:.2f}：静默误报 "
-                        f"{best['quiet_alarms_mean_per_min']:.2f} 次/分，"
-                        f"召回 {best['recall']:.3f}，提前量中位 {best['lead_median_s']} s")
-                if scenario_csv.is_file():
-                    with st.expander("分场景指标（scenario_metrics.csv）"):
-                        st.dataframe(pd.read_csv(scenario_csv), width="stretch", hide_index=True)
-                st.caption("生成命令：`python ml/analyze_thresholds.py --data data --out analysis`")
-
-            imgs = st.columns(2)
-            for col, fname, title in ((imgs[0], "roc_pr.png", "ROC / PR 曲线"),
-                                      (imgs[1], "timeseries.png", "预测概率 vs 真实恶化")):
-                p = Path(model_dir) / fname
-                with col:
-                    st.markdown(f"**{title}**")
-                    if p.is_file():
-                        st.image(str(p), width="stretch")
-                    else:
-                        st.caption("未生成该图（训练时加了 --no-plot？）")
+    st.subheader("模型与基线（留一评估）")
+    st.dataframe(pd.DataFrame(metrics["models"]).T, width="stretch")
+    st.plotly_chart(fig_metric_bars(metrics), width="stretch")
+    st.caption("AUC 按非静默且含两类标签的折平均。各折 F1 和召回按折内阈值计算。")
+    st.subheader("候选工作点与阈值扫描")
+    st.markdown(f"阈值 **{threshold:.2f}** · 窗口召回 **{point.recall:.2%}** · "
+                f"提前量中位 **{lead_text}** · 静默误报均值 **{alarm_text}**")
+    st.dataframe(sweep, width="stretch", hide_index=True)
+    scenario_csv = source / "scenario_metrics.csv"
+    if scenario_csv.is_file():
+        with st.expander("分场景指标（误报列按模型包 F1 阈值统计）"):
+            st.dataframe(pd.read_csv(scenario_csv), width="stretch", hide_index=True)
+    for fname in ("threshold_sweep.png", "roc_pr.png", "timeseries.png"):
+        if (source / fname).is_file():
+            st.image(str(source / fname), width="stretch")
 
     st.markdown("---")
     st.subheader("数据总览：覆盖与质量")
@@ -792,7 +674,7 @@ with tabs[4]:
             total_s += float(df["t_s"].iloc[-1])
             total_n += len(df)
         st.markdown(f"- 共 {len(trace_files)} 条，合计 {total_s/60:.1f} 分钟，{total_n} 个包；"
-                    f"约 {total_n/20/0.2:.0f} 个滑窗样本（20 Hz、步长 0.2 s）")
+                    f"所选评估实际训练窗口数 {deployment['train_rows']:,}")
 
     join_csv = ROOT / "analysis" / "video_link_join.csv"
     join_json = ROOT / "analysis" / "video_link_join.json"
@@ -828,36 +710,36 @@ with tabs[4]:
 # ---------------- Tab 6: 演示脚本
 with tabs[5]:
     st.markdown(
-        """
+        f"""
 ### 60 秒讲法
 
 1. **问题**：巡检机器人靠无线链路，网络一差，画质和时延都保不住；传统做法是卡了再降，掉的那一下必然丢帧。
 2. **装置**：一块 STM32MP257 板端节点（20 Hz UDP 探测 + 可控打流），配 2.4 GHz WiFi 和板端 `netem` 注入，同一链路条件可以反复复现。
 3. **方法**：用过去 2 秒的 RTT/丢包/RSSI 预测未来 1 秒是否恶化；调度器据此提前降档，升档带滞回。
-4. **证据**：12 条实测 trace、19,335 个样本；断连场景 AUC 0.96，提前量中位 4.4 秒；阈值 0.50 时静默误报 0.38 次/分。
-5. **边界**：预测平均 AUC 与规则基线持平，策略收益目前是样本内回放，实链对照在下一阶段补——这一点我们主动写明。
+4. **证据**：{count} 条轨迹、{deployment['train_rows']:,} 个窗口。{auc_text}。阈值 {threshold:.2f}，命中提前量中位 {lead_text}，静默误报均值 {alarm_text}。
+5. **边界**：策略比较来自样本内回放，实链对照待完成。
 
 ### 现场操作顺序
 
 1. **总览**：先指架构图，讲“端 → 链路 → 预测 → 调度 → 日志”闭环，再指四个数字；
 2. **链路证据**：选 `wall_5m`（隔墙，RTT 台阶）与 `good_desk`（平稳）作对比，指出橙色背景前的预测抬头与提前量；
-3. **决策解释**：选 wall_5m 的 hysteresis 日志，指一次“预测 0.88 → 降档”的记录，念出 `act_reason` 与 `why`；
-4. **策略对照**：讲静默误降从 0.41 降到 0.02，同时承认切换变多、实链未验；
-5. **数据与模型**：指 12 条 trace 的覆盖与留一指标，说明图表都能从仓库数据复现。
+3. **决策解释**：核对日志来源，展示切档时的概率、动作与原因；
+4. **策略对照**：{tradeoff}。对比提前降档命中数；
+5. **数据与模型**：说明窗口、事件和轨迹三个统计单位的差别。
 
 ### 评委可能追问
 
 | 问题 | 回答要点 |
 |---|---|
-| 预测准吗？ | 断连 0.96，平均与规则持平；价值在提前量和低误报，不在“更准的模型”。 |
-| 阈值怎么定的？ | 留一样本外扫描，约束静默误报 ≤0.5 次/分取最高召回；0.45~0.50 都可用。 |
+| 预测准吗？ | {auc_text}。 |
+| 阈值怎么定的？ | 静默平均误报 ≤0.5 次/分时选召回最高的阈值，本次为 {threshold:.2f}。 |
 | 和已有方案的区别？ | 真实链路可复现 + 预测前馈 + 决策日志可复核，不是又一个大屏。 |
-| 数据是不是自造的？ | 12 条真实 WiFi 采集，带距离/遮挡/注入参数；注入与合成只用于扩增和联调。 |
+| 数据是不是自造的？ | {count} 条真实 WiFi 采集，带距离/遮挡/注入参数；注入与合成只用于扩增和联调。 |
 | 局限？ | 类 URLLC 的 WiFi，不是 5G 专网；单机器人；策略收益待实链对照。 |
 
 ### 不做什么
 
 - 不手工补数：所有曲线从 `data/`、`runtime/`、`analysis/` 现算；
-- 不在评委面前演示调参：所有参数已冻结在仓库里，现场只切换预置日志与 trace。
+- 不在评委面前演示调参：所有参数已冻结在仓库里，现场使用同一候选包和对应日志。
 """
     )

@@ -15,7 +15,7 @@
 | 相机推流（IMX335 → H.264 → RTP） | 板端已编译验证，待联调 | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 12 条轨迹留一评估、全量重训，旧包留在 `models/` | 见 `models/README.md` |
 | 链路调度器（回放 / 在线，三策略） | 回放可用（`data/` 12 条实测）；在线已在本机回环跑通，待实链验证 | `python scripts/prepare_field.py` |
-| 可视化面板 | 可用（采集回放 / 时间线回放 / 策略对比 / 模型评估 / 数据总览） | `streamlit run panel\app.py` |
+| 可视化面板 | 可用（总览 / 链路证据 / 决策解释 / 策略对照 / 数据与模型 / 演示脚本） | `streamlit run panel\app.py` |
 | 离线数据分析（分场景 / 阈值扫描） | 可用（`data/` 12 条实测） | `python ml/analyze_thresholds.py` |
 
 ## 2. 文件地图（找不到东西时看这里）
@@ -52,7 +52,7 @@
 | `scripts/field.py` | 打印 45 回合计划、七段切档检查、执行和汇总现场回合 |
 | `scripts/eval_episode.py` | 把回放 / 在线日志汇总成三策略对比表 |
 | `analysis/` | 离线分析产物：报告、分场景表、阈值扫描表与图；三策略回放对比摘要 `p2_policy_summary.csv` |
-| `panel/app.py` | Streamlit 面板：采集回放 / 时间线回放 / 模型评估 / 数据总览 |
+| `panel/app.py` | 六页签答辩面板，按评估来源加载同一套指标 |
 | `scripts/check_contract.py` | 校验文档表格与 `schema/timeline.fields.json` 一致 |
 | `scripts/validate_log.py` | 校验时间线日志（字段、类型、时延自洽、码流阶段的规则） |
 | `scripts/read_log.py` | 读取日志示例 |
@@ -96,7 +96,7 @@ python scripts/field.py plan --end 45
 python -m streamlit run panel/app.py
 ```
 
-准备程序读取 data/ 顶层 12 组配套探测和帧记录，在 ml/artifacts/field/ 下新建时间戳目录，通过 36 份时间线校验后生成 candidate.json。沿用同一环境和目录完成现场实验。调度器独立运行时默认仍指向历史包，使用新模型须同时指定模型与阈值。面板时间线默认从 runtime/ 和 logs/ 读取，面板中的历史模型指标不能替代[本次报告](analysis/field_1213/README.md)。
+准备程序读取 data/ 顶层 12 组配套探测和帧记录，在 ml/artifacts/field/ 下新建时间戳目录，通过 36 份时间线校验后生成 candidate.json。沿用同一环境和目录完成现场实验。调度器独立运行时默认仍指向历史包，使用新模型须同时指定模型与阈值。面板从 runtime/ 和 logs/ 读取时间线。侧栏优先选择本机候选，未训练时展示[仓库评估快照](analysis/field_1213/README.md)。操作说明见[面板手册](docs/05-可视化面板.md)。
 
 ```powershell
 $c = Read-Host "候选 candidate.json 路径"
