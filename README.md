@@ -15,7 +15,7 @@
 | 相机推流（IMX335 → H.264 → RTP） | 板端已编译验证，待联调 | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 12 条轨迹留一评估、全量重训，旧包留在 `models/` | 见 `models/README.md` |
 | 链路调度器（回放 / 在线，三策略） | 回放可用（`data/` 12 条实测）；在线已在本机回环跑通，待实链验证 | `python scripts/prepare_field.py` |
-| 可视化面板 | 可用（采集回放 / 时间线回放 / 模型评估 / 数据总览） | `streamlit run panel\app.py` |
+| 可视化面板 | 可用（采集回放 / 时间线回放 / 策略对比 / 模型评估 / 数据总览） | `streamlit run panel\app.py` |
 | 离线数据分析（分场景 / 阈值扫描） | 可用（`data/` 12 条实测） | `python ml/analyze_thresholds.py` |
 
 ## 2. 文件地图（找不到东西时看这里）
