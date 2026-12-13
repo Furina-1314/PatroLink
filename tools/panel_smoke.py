@@ -32,7 +32,7 @@ def main() -> int:
         print(exceptions(at))
         return 1
     labels = [t.label for t in at.tabs]
-    expect = ["采集回放", "时间线回放", "策略对比", "模型评估", "数据总览", "使用说明"]
+    expect = ["总览", "链路证据", "决策解释", "策略对照", "数据与模型", "演示脚本"]
     missing = [x for x in expect if x not in labels]
     if missing:
         print(f"缺少页签：{missing}（实际 {labels}）")
