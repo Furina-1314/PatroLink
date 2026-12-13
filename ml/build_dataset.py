@@ -22,11 +22,9 @@ from pathlib import Path
 
 import numpy as np
 
-FEATURES = [
-    "rtt_med", "rtt_p95", "rtt_std", "rtt_min", "rtt_max", "rtt_slope",
-    "loss_rate", "jitter_med", "rssi_med", "rssi_std", "rssi_slope",
-    "valid_ratio", "rtt_delta",
-]
+# 文件直接运行、面板导入和 CI 使用同一份特征定义。
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.features import FEATURES, window_features, _stats
 
 
 def load_trace(path: Path):
@@ -38,7 +36,7 @@ def load_trace(path: Path):
             rtt.append(float(row["rtt_ms"]) if row["rtt_ms"] not in ("", None) else np.nan)
             rssi.append(float(row["rssi_dbm"]) if row.get("rssi_dbm") not in ("", None) else np.nan)
             lost.append(int(row["lost"]))
-    order = np.argsort(ts)
+    order = np.argsort(ts, kind="stable")
     return {
         "name": path.name,
         "t": np.array(ts)[order],
@@ -50,17 +48,7 @@ def load_trace(path: Path):
 
 def stats(x: np.ndarray):
     """忽略 NaN 的统计量。"""
-    v = x[~np.isnan(x)]
-    if v.size == 0:
-        return dict(med=np.nan, p95=np.nan, std=np.nan, mn=np.nan, mx=np.nan, slope=np.nan)
-    return dict(
-        med=float(np.median(v)),
-        p95=float(np.percentile(v, 95)),
-        std=float(np.std(v)),
-        mn=float(np.min(v)),
-        mx=float(np.max(v)),
-        slope=float(np.polyfit(np.arange(v.size), v, 1)[0]) if v.size > 2 else 0.0,
-    )
+    return dict(zip(("med", "p95", "std", "mn", "mx", "slope"), _stats(x)))
 
 
 def compute_rows(trace, window_s: float, horizon_s: float, step_s: float,
@@ -78,14 +66,7 @@ def compute_rows(trace, window_s: float, horizon_s: float, step_s: float,
     for i in range(w - 1, len(t) - h, s):
         past = slice(i - w + 1, i + 1)
         future = slice(i + 1, i + 1 + h)
-        st = stats(rtt[past])
-        rs = stats(rssi[past])
-        loss_rate = float(np.mean(lost[past]))
-        diffs = np.abs(np.diff(rtt[past])) if w > 2 else np.array([np.nan])
-        jitter = float(np.nanmedian(diffs)) if np.any(~np.isnan(diffs)) else np.nan
-        valid = float(np.mean(~np.isnan(rtt[past])))
-        delta = float(st["med"] - np.nanmedian(rtt[past][: max(1, w // 4)])) \
-            if np.any(~np.isnan(rtt[past])) else np.nan
+        features = window_features(rtt[past], rssi[past], lost[past])
 
         f_rtt = rtt[future]
         fut_p95 = float(np.nanpercentile(f_rtt, 95)) if np.any(~np.isnan(f_rtt)) else np.nan
@@ -95,11 +76,7 @@ def compute_rows(trace, window_s: float, horizon_s: float, step_s: float,
         rows.append({
             "trace": trace["name"],
             "t_s": round(float(t[i]), 3),
-            "rtt_med": st["med"], "rtt_p95": st["p95"], "rtt_std": st["std"],
-            "rtt_min": st["mn"], "rtt_max": st["mx"], "rtt_slope": st["slope"],
-            "loss_rate": loss_rate, "jitter_med": jitter,
-            "rssi_med": rs["med"], "rssi_std": rs["std"], "rssi_slope": rs["slope"],
-            "valid_ratio": valid, "rtt_delta": delta,
+            **dict(zip(FEATURES, features)),
             "label": degraded,
         })
     return rows

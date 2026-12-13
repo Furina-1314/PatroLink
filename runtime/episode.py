@@ -59,7 +59,8 @@ from policies import POLICIES, TIER_FPS, TIER_KB, TIER_MBPS, Observation, Schedu
 from timeline import TimelineWriter  # noqa: E402
 
 AUX_COLS = (["tick_id", "t_ms", "probe_idx", "label", "fut_p95_ms", "fut_loss_rate"] + FEATURES
-            + ["frames_recv", "frames_complete", "bytes_up", "raw_frames_recv", "raw_frames_complete", "raw_bytes_recv"])
+            + ["frames_recv", "frames_complete", "bytes_up", "raw_frames_recv", "raw_frames_complete", "raw_bytes_recv",
+               "target_tier", "last_ack_tier", "cmd_status", "cmd_ms"])
 STREAM_COLS = ["pc_wall_ms", "board_wall_ms", "rssi", "channel", "band", "tx_rate", "rx_rate", "signal_avg",
                "tx_retries", "tx_failed", "beacon_loss", "rx_bytes", "tx_bytes", "ap_id"]
 
@@ -75,7 +76,7 @@ def load_predictor(args):
         return None
     path = Path(args.model)
     if not path.is_file():
-        if args.policy == ["rule"]:
+        if args.policy == ["rule"] and not args.shadow:
             print("  没找到模型 %s：pred_* 记 null" % path)
             return None
         raise SystemExit("找不到模型 %s。训练方法见 models/README.md，或用 --model 指定。" % path)
@@ -167,12 +168,13 @@ class BoardStream:
     def __init__(self, board: Board, sink: Sink, port: int):
         self.board, self.sink, self.port = board, sink, port
         self.want = self.acked = 0                # 想要的档 / 板端确认过的档；None 表示暂停（停发码流）
+        self.status = "idle"
         self.seen = 0                             # sink.rows 里已经记过账的行数
         self.cmd_ms = self.cmd_ok = self.cmd_fail = 0.0
 
     def window_stats(self, t_prev_ms: float, t_ms: float) -> dict:
         rows = self.sink.rows[self.seen:]         # sink 线程只往后面追加，这里取走新增的部分
-        self.seen = len(self.sink.rows)
+        self.seen += len(rows)
         nbytes, ok = sum(r[5] for r in rows), sum(r[6] for r in rows)
         return {"bytes_up": int(nbytes), "frames": len(rows), "frames_ok": int(ok),
                 "thr_mbps": round(nbytes * 8 / 1e6 / max(1e-6, (t_ms - t_prev_ms) / 1000.0), 3),
@@ -185,6 +187,7 @@ class BoardStream:
         这一条也能把板端拉回想要的状态。状态没变时，想要的状态和板端确认过的不一致才补发，
         而且只在链路没断的时候发——链路断着发不到，等恢复后由重启动作对齐。
         """
+        self.status = "idle"
         self.want = decision.tier
         if not (decision.switched or (self.want != self.acked and not link_down)):
             return 0.0
@@ -195,9 +198,11 @@ class BoardStream:
             r = self.board.call("tier", level=self.want, port=self.port, tries=1, timeout=0.5)
         ms = (time.perf_counter() - t0) * 1000.0
         self.cmd_ms += ms
-        if r and r.get("ok"):
+        if r and r.get("ok") and (self.want is None or r.get("level") == self.want):
+            self.status = "ack"
             self.acked, self.cmd_ok = self.want, self.cmd_ok + 1
         else:
+            self.status = "rejected" if r else "timeout"
             self.cmd_fail += 1
         return ms / 1000.0
 
@@ -281,7 +286,12 @@ class Runner:
             "why": ("影子决策（未执行）：" if not self.drives else "") + d.why,
         })
         label, fut_p95, fut_loss = tick.label_info if tick.label_info else (None, None, None)
+        physical = self.drives and isinstance(self.executor, BoardStream)
         self.aux.append({
+            "target_tier": "pause" if d.tier is None else d.tier,
+            "last_ack_tier": ("pause" if self.executor.acked is None else self.executor.acked) if physical else "",
+            "cmd_status": self.executor.status if physical else ("shadow" if not self.drives else "replay"),
+            "cmd_ms": round(cmd_s * 1000, 3) if physical and self.executor.status != "idle" else "",
             "tick_id": tick.tick_id, "t_ms": tick.t_ms, "probe_idx": tick.probe_ref[0],
             "label": label, "fut_p95_ms": _num(fut_p95, 3), "fut_loss_rate": _num(fut_loss, 4),
             **{name: float(v) for name, v in zip(FEATURES, tick.features)},

@@ -32,8 +32,15 @@ def _stats(x: np.ndarray):
     v = x[~np.isnan(x)]
     if v.size == 0:
         return (np.nan,) * 6
-    slope = float(np.polyfit(np.arange(v.size), v, 1)[0]) if v.size > 2 else 0.0
-    return (float(np.median(v)), float(np.percentile(v, 95)), float(np.std(v)),
+    # 有效点仍以 0..n-1 编号。中心化最小二乘避免拟合常量截距产生伪斜率。
+    if np.all(v == v[0]):
+        a = float(v[0])
+        return a, a, 0.0, a, a, 0.0
+    slope = 0.0
+    if v.size > 2:
+        t = np.arange(v.size, dtype=float) - (v.size - 1) / 2
+        slope = round(float(np.sum(t * (v - v[0])) / np.sum(t * t)), 12)
+    return (float(np.median(v)), float(np.percentile(v, 95)), round(float(np.std(v)), 12),
             float(np.min(v)), float(np.max(v)), slope)
 
 
@@ -54,7 +61,7 @@ def window_features(rtt: np.ndarray, rssi: np.ndarray, lost: np.ndarray) -> np.n
     else:
         delta = np.nan
     return np.array([med, p95, std, mn, mx, slope, loss_rate, jitter,
-                     r_med, r_std, r_slope, valid, delta])
+                     r_med, r_std, r_slope, valid, round(delta, 12)])
 
 
 def future_label(rtt: np.ndarray, lost: np.ndarray, i: int, h: int,

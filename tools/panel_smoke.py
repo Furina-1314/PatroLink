@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""面板冒烟测试（不需要浏览器）：用 Streamlit 的 AppTest 把五个页签跑一遍，
+"""面板冒烟测试（不需要浏览器）：用 Streamlit 的 AppTest 把六个页签跑一遍，
 再把"时间线回放"里能选的日志逐条打开，确认每一份都能画出来。
 
 CI 里跑；本地也可以先跑一次确认面板没写崩：
@@ -32,7 +32,7 @@ def main() -> int:
         print(exceptions(at))
         return 1
     labels = [t.label for t in at.tabs]
-    expect = ["采集回放", "时间线回放", "模型评估", "数据总览", "使用说明"]
+    expect = ["总览", "链路证据", "决策解释", "策略对照", "数据与模型", "演示脚本"]
     missing = [x for x in expect if x not in labels]
     if missing:
         print(f"缺少页签：{missing}（实际 {labels}）")

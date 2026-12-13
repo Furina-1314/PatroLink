@@ -58,7 +58,7 @@ def load_dataset(path: Path):
         d["t"] = np.array(d["t"])
         d["X"] = np.array(d["X"], dtype=float)
         d["y"] = np.array(d["y"], dtype=int)
-        order = np.argsort(d["t"])
+        order = np.argsort(d["t"], kind="stable")
         d["t"], d["X"], d["y"] = d["t"][order], d["X"][order], d["y"][order]
     return by_trace
 
@@ -99,7 +99,7 @@ def eval_probs(y, p, th):
         "f1": round(float(2 * tp / max(1, 2 * tp + fp + fn)), 4),
         "precision": round(float(tp / max(1, tp + fp)), 4),
         "recall": round(float(tp / max(1, tp + fn)), 4),
-        "recall_at_fpr10": round(recall_at_fpr(y, p, 0.10), 4),
+        "recall_at_fpr10": round(recall_at_fpr(y, p, 0.10), 4) if len(np.unique(y)) > 1 else None,
         "confusion": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
     }
 
@@ -242,7 +242,7 @@ def main(argv=None) -> int:
             print(f"  ! {name} 训练集只有一类，跳过")
             continue
 
-        Xtr_i, Xte_i, med_impute = impute(Xtr, Xte)
+        Xtr_i, Xte_i, _ = impute(Xtr, Xte)
         if args.split == "trace":
             tte = by_trace[name]["t"]
         print(f"\n── fold {name}: train={len(ytr)} test={len(yte)} 正例率 {yte.mean():.1%}")
@@ -277,20 +277,30 @@ def main(argv=None) -> int:
             print(f"   模型 {mname:12s} AUC={m['auc']} PR-AUC={m['pr_auc']} "
                   f"F1={m['f1']} P={m['precision']} R={m['recall']} "
                   f"Recall@FPR10={m['recall_at_fpr10']} (th={th:.3f})")
-            # 保存主模型
-            if mname == "hgb":
-                import joblib
-                joblib.dump({"model": model, "features": FEATURES,
-                             "window_s": args.window, "horizon_s": args.horizon,
-                             "step_s": args.step,
-                             "impute_median": med_impute, "rtt_thresh": args.rtt_thresh,
-                             "loss_thresh": args.loss_thresh, "threshold": th},
-                            out / "model.joblib")
+
 
         if "hgb" in preds_models:
             test_preds.append((name, tte, yte, preds_models["hgb"],
                                p_persist, p_rule, Xte_i, quiet))
         results["folds"].append(fold_res)
+
+    # 留一评估只生成样本外指标。部署包单独在所有输入样本上训练。
+    if not results["folds"]:
+        raise SystemExit("无有效评估折，未导出部署模型")
+    import joblib
+    X = np.vstack([by_trace[n]["X"] for n in traces])
+    y = np.concatenate([by_trace[n]["y"] for n in traces])
+    Xi, _, med = impute(X, X[:0])
+    th, _ = tune_threshold("hgb", Xi, y, args.seed)
+    model = make_models(args.seed)["hgb"]
+    fit_model("hgb", model, Xi, y, Xi[:1])
+    deployment = {"train_traces": traces, "train_rows": len(y), "seed": args.seed,
+                  "feature_version": "centered-v1"}
+    results["deployment"] = deployment
+    joblib.dump({"model": model, "features": FEATURES, "window_s": args.window,
+                 "horizon_s": args.horizon, "step_s": args.step, "impute_median": med,
+                 "rtt_thresh": args.rtt_thresh, "loss_thresh": args.loss_thresh,
+                 "threshold": th, **deployment}, out / "model.joblib")
 
     # 汇总（只在有事件的 fold 上比较 AUC/F1；静默 trace 单列误报率）
     for mname in ("persistence", "rule", "logreg", "hgb"):
@@ -343,7 +353,7 @@ def main(argv=None) -> int:
             print(f"\n预测提前量：中位数 {results['lead_time_s']['median']} s "
                   f"｜P90 {results['lead_time_s']['p90']} s ｜事件 {len(leads)}")
 
-    (out / "metrics.json").write_text(json.dumps(results, ensure_ascii=False, indent=2),
+    (out / "metrics.json").write_text(json.dumps(results, ensure_ascii=False, indent=2, allow_nan=False),
                                       encoding="utf-8")
     print(f"\n已保存：{out / 'metrics.json'}")
     print(f"        {out / 'model.joblib'}（hgb 主模型）")

@@ -30,7 +30,6 @@ TIER_MBPS = (4.0, 3.0, 2.0, 1.0)
 LOOKBACK_S = 5.0            # onset 前后各找这么久
 ORDER = ["rule", "lookahead", "hysteresis"]
 QUIET_POS_RATE = 0.05       # 标签为 1 的比例低于它算"全程良好"，与 ml/analyze_thresholds.py 一致
-BASELINE = "analysis/ 的对照数字（hgb，阈值 0.50，0.2 s 步长、LOTO 样本外）：命中 88/171 事件，静默误报均值 0.38 次/分"
 
 COLS = ["policy", "trace", "mode", "threshold", "quiet", "ticks", "duration_s",
         "share_L0", "share_L1", "share_L2", "share_L3", "share_skip", "wire_mbps_mean",
@@ -197,9 +196,9 @@ def print_report(rows: list[dict]) -> None:
             fmt(avg(r["share_skip"] for r in rs), 3),
             fmt(avg(r["recv_mbps_mean"] for r in rs if r["recv_mbps_mean"] is not None))))
     if "replay" in {r["mode"] for r in rows}:
-        print("\n注意：回放用的是在 data/ 全部 12 条 trace 上训练的 models/model.joblib，对 data/ 本身是样本内结果，")
+        print("\n注意：回放若使用训练数据，属于样本内结果，")
         print("      会比留一法乐观；回放的码流统计是按档位对实测帧抽帧的估算，不是实测。")
-        print("      " + BASELINE + "，口径不同，只能看趋势。")
+        print("      预测器的留一评估与调度回放口径不同，请查同一候选包的 threshold_sweep.csv。")
 
 
 def avg(values):
@@ -228,7 +227,11 @@ def main(argv=None) -> int:
     rows = []
     for path in files:
         try:
-            row = evaluate(read_run(path))
+            run = read_run(path)
+            if run["meta"].get("mode") == "online" and not run["meta"].get("executes"):
+                print("跳过未执行策略（共享接收统计）：", path)
+                continue
+            row = evaluate(run)
         except (KeyError, ValueError) as exc:
             print("跳过 %s：%s" % (path, exc))
             continue
