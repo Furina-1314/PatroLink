@@ -1,0 +1,29 @@
+{
+  "sha256": "af3428bc84ca344f57d338702d1d316ae03936238d4658dd8a69fdb9e3b5c148",
+  "threshold": 0.45,
+  "seconds": 120,
+  "sklearn": "1.10.0",
+  "numpy": "2.5.5",
+  "joblib": "1.6.0",
+  "runtime": {
+    "duration_s": 120,
+    "tick_s": 1,
+    "min_dwell_s": 5,
+    "link_down_after_s": 3,
+    "window_rows": 40,
+    "horizon_rows": 20,
+    "rows_per_tick": 20,
+    "rtt_thresh": 80,
+    "loss_thresh": 0.03
+  },
+  "sources": {
+    "runtime/episode.py": "f4a98a97c40e5aa1e9379981018222877ddf084aa80df1a9888034ab47e2d638",
+    "runtime/features.py": "cecf05050209e900df20f05d32c609d3cf8a29b83762112ac18f825e20cf3735",
+    "runtime/policies.py": "edc2a04d46c569f47cb650f2e06e0c6c1f8035172d2f85646a8acfad5031417e",
+    "runtime/predictor.py": "c33b5a0c8074613f61c533a1384d1a5ef9788813862cc16b83c4810668319d53",
+    "runtime/timeline.py": "f993672795e51507c512529accc45775161bcdc72b7d77efbe7611bc20abf4a3",
+    "tools/pc_collect.py": "3ab0e65011bcd503e5003ede7185abc5dd4d7055a8ddeacfe6eed8915a527469",
+    "scripts/field.py": "b03143e772f6be363ca3ff23520116108cc61a6f4cab213e7ec87ebbacc7e98f",
+    "scripts/field_freeze.py": "9eebe48591d756436e319f12d135621a3d6b6f186afd80aabcb6e129d1f4df08"
+  }
+}

@@ -5,16 +5,17 @@
 板端（STM32MP257，Linux）通过 2.4 GHz WiFi 把链路指标与视频送到笔记本；本仓库负责采集、预测、调度、评估与展示。
 
 **12 月 13 日现场入口**　[单 SSH 会话操作手册](docs/A-1213.md) · [候选模型与回放证据](analysis/field_1213/README.md)。同学负责板端，A 端仅使用网络接口。模拟码流切档和相机推流独立验收。
+[冻结配置](config/field_1213.json) · [板端验收记录](docs/B-1213.md) · [7 组策略消融](analysis/ablation/README.md) · [答辩讲稿与问答](docs/defense-1213.md)
 
 ## 1. 现在能做什么
 
 | 能力 | 状态 | 命令 |
 |---|---|---|
 | 链路采集（RTT/丢包/RSSI + 模拟码流） | 可用，MP257 实机联调通过 | `python tools\pc_collect.py doctor --board <板子IP>` |
-| 板端运行中切档（`tier` 指令） | 本机回环自测通过，待实链验证 | `python runtime/tests/test_board_tier.py` |
-| 相机推流（IMX335 → H.264 → RTP） | 板端已编译验证，待联调 | 见 `docs/03-链路与相机采集.md` 第 2 节 |
+| 板端运行中切档（`tier` 指令） | 实机四档切换通过，帧号缺口 0 | `python runtime/tests/test_board_tier.py` |
+| 相机推流（IMX335 → H.264 → RTP） | 经 TCP 中继实测 720p、30 fps | 见 `docs/03-链路与相机采集.md` 第 2 节 |
 | 链路风险预测（2 s → 1 s） | 12 条轨迹留一评估、全量重训，旧包留在 `models/` | 见 `models/README.md` |
-| 链路调度器（回放 / 在线，三策略） | 回放可用（`data/` 12 条实测）；在线已在本机回环跑通，待实链验证 | `python scripts/prepare_field.py` |
+| 链路调度器（回放 / 在线，三策略） | 三策略各 30 秒实链联调通过，独立对照待采集 | `python scripts/prepare_field.py` |
 | 可视化面板 | 可用（总览 / 链路证据 / 决策解释 / 策略对照 / 数据与模型 / 演示脚本） | `streamlit run panel\app.py` |
 | 离线数据分析（分场景 / 阈值扫描） | 可用（`data/` 12 条实测） | `python ml/analyze_thresholds.py` |
 
@@ -120,10 +121,10 @@ python scripts/validate_log.py "runtime/candidate_wall_*.jsonl" --strict
 
 | 阶段 | 负责人 | 已有证据 | 待验收 |
 |---|---|---|---|
-| P0 切档 | A 端发指令、同学维护板端 | 四档控制与应答重试测试 | 实机连续帧、七段实收帧率 |
+| P0 切档 | A 端发指令、同学维护板端 | 实机四档切换通过 | 正式采集前复检 |
 | P1 日志 | A | v0.2 主日志不变，labels.csv 增加目标档与应答 | 实链失败和恢复记录 |
-| P2 预测与调度 | A | 留一评估、全量重训、三策略 36 份回放 | 三策略分别在线运行 |
-| P3 相机 | 同学 | CamStream 与 RTP 工具 | 真画面、负载、视频统计关联 |
+| P2 预测与调度 | A | 84 组离线回放、三策略实链短跑 | 现场效果对照 |
+| P3 相机 | 同学 | 真画面、29 秒视频链路对齐 | 重拍演示视频 |
 | P4 对照 | 共同 | 5 场景 × 3 策略 × 3 轮，顺序已排 | 独立数据与实测结论 |
 | P5 面板 | 同学 | 时间线回放 | 现场展示联调 |
 | P6 交付 | 共同 | 答辩框架和离线证据 | 实验图表、录屏、最终报告 |

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.features import future_label
 
 from field import plan
+import field_freeze
 from eval_episode import read_run
 from validate_log import DEFAULT_SCHEMA, load_schema, validate_file
 
@@ -41,7 +42,7 @@ def inspect(folder, i, spec, seconds, cfg):
     require(m["duration_s"] == seconds and m["tick_s"] == 1, "时长或采样周期不符")
     sha, threshold = cfg["sha256"], cfg["threshold"]
     require(re.fullmatch("[a-f0-9]{64}", sha) and 0 < threshold < 1
-            and cfg["selection"]["threshold"] == threshold
+            and float(cfg["selection"]["threshold"]) == threshold
             and m["threshold"] == (None if policy == "rule" else threshold), "候选配置不符")
     version = m["model_hash"].split(":")[-1]
     require(version == "f" + sha[:7] or re.fullmatch("[a-f0-9]{7}|[a-f0-9]{40}", version), "模型标识不符")
@@ -95,8 +96,12 @@ def inspect(folder, i, spec, seconds, cfg):
 def collect(args):
     specs = dict(enumerate(plan(), 1))
     accepted = {}
+    freeze = field_freeze.profile() if getattr(args, "frozen", False) else None
     for folder in args.sessions:
         cfg = json.loads((folder / "candidate.json").read_text(encoding="utf-8-sig"))
+        if freeze:
+            require(json.loads((folder / "freeze.json").read_text(encoding="utf-8")) == freeze, "冻结记录不符")
+            field_freeze.verify(cfg, args.seconds, freeze)
         for row in rows(folder / "plan.csv", "id repeat scene policy seconds"):
             i = int(row["id"])
             if not args.start <= i <= args.end:
@@ -106,6 +111,8 @@ def collect(args):
             try:
                 require(int(row["seconds"]) == args.seconds, "计划时长不符")
                 result = inspect(folder, i, spec, args.seconds, cfg)
+                if freeze:
+                    field_freeze.verify_meta(result["meta"], freeze)
             except (ValueError, OSError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 print(f"排除 {folder} #{i} {exc}")
                 continue
@@ -123,6 +130,7 @@ def checked(analysis=False):
     ap.add_argument("--start", type=int, default=1)
     ap.add_argument("--end", type=int, default=15)
     ap.add_argument("--seconds", type=int, default=120)
+    ap.add_argument("--frozen", action="store_true", help="要求每个会话匹配冻结配置")
     if analysis:
         ap.add_argument("--out", type=Path, default=Path("analysis/field_final"))
     args = ap.parse_args()
