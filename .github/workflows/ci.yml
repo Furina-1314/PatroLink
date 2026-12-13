@@ -49,6 +49,8 @@ jobs:
       - name: 调度器：策略与特征单测（特征逐数对齐 ml/build_dataset 的样本）
         run: |
           python runtime/tests/test_policies.py
+          python runtime/tests/test_commands.py
+          python runtime/tests/test_field.py
           python runtime/tests/test_features.py
       - name: 调度器：回放冒烟（实测 trace × 三策略 → 严格校验 → 评估摘要）
         run: |

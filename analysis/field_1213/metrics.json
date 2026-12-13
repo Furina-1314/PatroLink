@@ -1,0 +1,1019 @@
+{
+  "split": "trace",
+  "folds": [
+    {
+      "fold": "probe_A_1_20261129_192129.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 290,
+          "pos_rate": 0.0,
+          "auc": null,
+          "pr_auc": null,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": null,
+          "confusion": {
+            "tn": 290,
+            "fp": 0,
+            "fn": 0,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 290,
+          "pos_rate": 0.0,
+          "auc": null,
+          "pr_auc": null,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": null,
+          "confusion": {
+            "tn": 290,
+            "fp": 0,
+            "fn": 0,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        }
+      },
+      "logreg": {
+        "n": 290,
+        "pos_rate": 0.0,
+        "auc": null,
+        "pr_auc": null,
+        "threshold": 0.4728,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "recall_at_fpr10": null,
+        "confusion": {
+          "tn": 290,
+          "fp": 0,
+          "fn": 0,
+          "tp": 0
+        },
+        "quiet": true,
+        "alarms_per_min": 0.0
+      },
+      "hgb": {
+        "n": 290,
+        "pos_rate": 0.0,
+        "auc": null,
+        "pr_auc": null,
+        "threshold": 0.2782,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "recall_at_fpr10": null,
+        "confusion": {
+          "tn": 290,
+          "fp": 0,
+          "fn": 0,
+          "tp": 0
+        },
+        "quiet": true,
+        "alarms_per_min": 0.0
+      }
+    },
+    {
+      "fold": "probe_far_corridor_20261130_222035.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 1510,
+          "pos_rate": 0.0113,
+          "auc": 0.8907,
+          "pr_auc": 0.0847,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 0.7059,
+          "confusion": {
+            "tn": 1493,
+            "fp": 0,
+            "fn": 17,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 1510,
+          "pos_rate": 0.0113,
+          "auc": 0.748,
+          "pr_auc": 0.082,
+          "threshold": 0.5,
+          "f1": 0.1026,
+          "precision": 0.0909,
+          "recall": 0.1176,
+          "recall_at_fpr10": 0.6471,
+          "confusion": {
+            "tn": 1473,
+            "fp": 20,
+            "fn": 15,
+            "tp": 2
+          },
+          "alarms_per_min": 0.4
+        }
+      },
+      "logreg": {
+        "n": 1510,
+        "pos_rate": 0.0113,
+        "auc": 0.7242,
+        "pr_auc": 0.0603,
+        "threshold": 0.4613,
+        "f1": 0.129,
+        "precision": 0.1429,
+        "recall": 0.1176,
+        "recall_at_fpr10": 0.4118,
+        "confusion": {
+          "tn": 1481,
+          "fp": 12,
+          "fn": 15,
+          "tp": 2
+        },
+        "quiet": true,
+        "alarms_per_min": 0.4
+      },
+      "hgb": {
+        "n": 1510,
+        "pos_rate": 0.0113,
+        "auc": 0.8032,
+        "pr_auc": 0.0674,
+        "threshold": 0.3703,
+        "f1": 0.1538,
+        "precision": 0.2222,
+        "recall": 0.1176,
+        "recall_at_fpr10": 0.3529,
+        "confusion": {
+          "tn": 1486,
+          "fp": 7,
+          "fn": 15,
+          "tp": 2
+        },
+        "quiet": true,
+        "alarms_per_min": 0.8
+      }
+    },
+    {
+      "fold": "probe_good_3m_open_20261130_204041.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 900,
+          "pos_rate": 0.0067,
+          "auc": 0.9888,
+          "pr_auc": 0.2721,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 1.0,
+          "confusion": {
+            "tn": 894,
+            "fp": 0,
+            "fn": 6,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 900,
+          "pos_rate": 0.0067,
+          "auc": 0.8364,
+          "pr_auc": 0.0384,
+          "threshold": 0.5,
+          "f1": 0.125,
+          "precision": 0.1,
+          "recall": 0.1667,
+          "recall_at_fpr10": 0.3333,
+          "confusion": {
+            "tn": 885,
+            "fp": 9,
+            "fn": 5,
+            "tp": 1
+          },
+          "alarms_per_min": 0.0
+        }
+      },
+      "logreg": {
+        "n": 900,
+        "pos_rate": 0.0067,
+        "auc": 0.9912,
+        "pr_auc": 0.305,
+        "threshold": 0.4825,
+        "f1": 0.2,
+        "precision": 0.25,
+        "recall": 0.1667,
+        "recall_at_fpr10": 1.0,
+        "confusion": {
+          "tn": 891,
+          "fp": 3,
+          "fn": 5,
+          "tp": 1
+        },
+        "quiet": true,
+        "alarms_per_min": 0.0
+      },
+      "hgb": {
+        "n": 900,
+        "pos_rate": 0.0067,
+        "auc": 0.9405,
+        "pr_auc": 0.2279,
+        "threshold": 0.3388,
+        "f1": 0.1818,
+        "precision": 0.2,
+        "recall": 0.1667,
+        "recall_at_fpr10": 0.8333,
+        "confusion": {
+          "tn": 890,
+          "fp": 4,
+          "fn": 5,
+          "tp": 1
+        },
+        "quiet": true,
+        "alarms_per_min": 0.67
+      }
+    },
+    {
+      "fold": "probe_good_corner_20261130_204703.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 900,
+          "pos_rate": 0.0122,
+          "auc": 0.6724,
+          "pr_auc": 0.0258,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 0.0,
+          "confusion": {
+            "tn": 889,
+            "fp": 0,
+            "fn": 11,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 900,
+          "pos_rate": 0.0122,
+          "auc": 0.7142,
+          "pr_auc": 0.0271,
+          "threshold": 0.5,
+          "f1": 0.0625,
+          "precision": 0.0476,
+          "recall": 0.0909,
+          "recall_at_fpr10": 0.0909,
+          "confusion": {
+            "tn": 869,
+            "fp": 20,
+            "fn": 10,
+            "tp": 1
+          },
+          "alarms_per_min": 0.33
+        }
+      },
+      "logreg": {
+        "n": 900,
+        "pos_rate": 0.0122,
+        "auc": 0.6794,
+        "pr_auc": 0.0266,
+        "threshold": 0.4746,
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "recall_at_fpr10": 0.0909,
+        "confusion": {
+          "tn": 876,
+          "fp": 13,
+          "fn": 11,
+          "tp": 0
+        },
+        "quiet": true,
+        "alarms_per_min": 0.67
+      },
+      "hgb": {
+        "n": 900,
+        "pos_rate": 0.0122,
+        "auc": 0.4076,
+        "pr_auc": 0.0325,
+        "threshold": 0.4429,
+        "f1": 0.0909,
+        "precision": 0.0909,
+        "recall": 0.0909,
+        "recall_at_fpr10": 0.0909,
+        "confusion": {
+          "tn": 879,
+          "fp": 10,
+          "fn": 10,
+          "tp": 1
+        },
+        "quiet": true,
+        "alarms_per_min": 1.33
+      }
+    },
+    {
+      "fold": "probe_good_desk_20261130_195929.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 2424,
+          "pos_rate": 0.0545,
+          "auc": 0.7448,
+          "pr_auc": 0.1498,
+          "threshold": 0.5,
+          "f1": 0.0854,
+          "precision": 0.2188,
+          "recall": 0.053,
+          "recall_at_fpr10": 0.4848,
+          "confusion": {
+            "tn": 2267,
+            "fp": 25,
+            "fn": 125,
+            "tp": 7
+          },
+          "alarms_per_min": 0.62
+        },
+        "rule": {
+          "n": 2424,
+          "pos_rate": 0.0545,
+          "auc": 0.652,
+          "pr_auc": 0.1453,
+          "threshold": 0.5,
+          "f1": 0.2792,
+          "precision": 0.2237,
+          "recall": 0.3712,
+          "recall_at_fpr10": 0.4242,
+          "confusion": {
+            "tn": 2122,
+            "fp": 170,
+            "fn": 83,
+            "tp": 49
+          },
+          "alarms_per_min": 0.37
+        }
+      },
+      "logreg": {
+        "n": 2424,
+        "pos_rate": 0.0545,
+        "auc": 0.6341,
+        "pr_auc": 0.145,
+        "threshold": 0.4523,
+        "f1": 0.2718,
+        "precision": 0.2516,
+        "recall": 0.2955,
+        "recall_at_fpr10": 0.4091,
+        "confusion": {
+          "tn": 2176,
+          "fp": 116,
+          "fn": 93,
+          "tp": 39
+        },
+        "quiet": false,
+        "alarms_per_min": 1.36
+      },
+      "hgb": {
+        "n": 2424,
+        "pos_rate": 0.0545,
+        "auc": 0.6637,
+        "pr_auc": 0.1774,
+        "threshold": 0.2868,
+        "f1": 0.2321,
+        "precision": 0.2112,
+        "recall": 0.2576,
+        "recall_at_fpr10": 0.4091,
+        "confusion": {
+          "tn": 2165,
+          "fp": 127,
+          "fn": 98,
+          "tp": 34
+        },
+        "quiet": false,
+        "alarms_per_min": 4.83
+      }
+    },
+    {
+      "fold": "probe_good_desk_2_20261130_203010.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 2423,
+          "pos_rate": 0.021,
+          "auc": 0.6034,
+          "pr_auc": 0.094,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 0.4118,
+          "confusion": {
+            "tn": 2372,
+            "fp": 0,
+            "fn": 51,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 2423,
+          "pos_rate": 0.021,
+          "auc": 0.4733,
+          "pr_auc": 0.0416,
+          "threshold": 0.5,
+          "f1": 0.1043,
+          "precision": 0.0938,
+          "recall": 0.1176,
+          "recall_at_fpr10": 0.2549,
+          "confusion": {
+            "tn": 2314,
+            "fp": 58,
+            "fn": 45,
+            "tp": 6
+          },
+          "alarms_per_min": 0.37
+        }
+      },
+      "logreg": {
+        "n": 2423,
+        "pos_rate": 0.021,
+        "auc": 0.6492,
+        "pr_auc": 0.0617,
+        "threshold": 0.4622,
+        "f1": 0.1299,
+        "precision": 0.1923,
+        "recall": 0.098,
+        "recall_at_fpr10": 0.2549,
+        "confusion": {
+          "tn": 2351,
+          "fp": 21,
+          "fn": 46,
+          "tp": 5
+        },
+        "quiet": true,
+        "alarms_per_min": 0.37
+      },
+      "hgb": {
+        "n": 2423,
+        "pos_rate": 0.021,
+        "auc": 0.5586,
+        "pr_auc": 0.0557,
+        "threshold": 0.3986,
+        "f1": 0.1124,
+        "precision": 0.1316,
+        "recall": 0.098,
+        "recall_at_fpr10": 0.2941,
+        "confusion": {
+          "tn": 2339,
+          "fp": 33,
+          "fn": 46,
+          "tp": 5
+        },
+        "quiet": true,
+        "alarms_per_min": 0.87
+      }
+    },
+    {
+      "fold": "probe_inject_delay_20261130_213055.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 1511,
+          "pos_rate": 1.0,
+          "auc": null,
+          "pr_auc": null,
+          "threshold": 0.5,
+          "f1": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "recall_at_fpr10": null,
+          "confusion": {
+            "tn": 0,
+            "fp": 0,
+            "fn": 0,
+            "tp": 1511
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 1511,
+          "pos_rate": 1.0,
+          "auc": null,
+          "pr_auc": null,
+          "threshold": 0.5,
+          "f1": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "recall_at_fpr10": null,
+          "confusion": {
+            "tn": 0,
+            "fp": 0,
+            "fn": 0,
+            "tp": 1511
+          },
+          "alarms_per_min": 0.0
+        }
+      },
+      "logreg": {
+        "n": 1511,
+        "pos_rate": 1.0,
+        "auc": null,
+        "pr_auc": null,
+        "threshold": 0.5702,
+        "f1": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "recall_at_fpr10": null,
+        "confusion": {
+          "tn": 0,
+          "fp": 0,
+          "fn": 0,
+          "tp": 1511
+        },
+        "quiet": false,
+        "alarms_per_min": 0.0
+      },
+      "hgb": {
+        "n": 1511,
+        "pos_rate": 1.0,
+        "auc": null,
+        "pr_auc": null,
+        "threshold": 0.362,
+        "f1": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "recall_at_fpr10": null,
+        "confusion": {
+          "tn": 0,
+          "fp": 0,
+          "fn": 0,
+          "tp": 1511
+        },
+        "quiet": false,
+        "alarms_per_min": 0.0
+      }
+    },
+    {
+      "fold": "probe_inject_loss_20261130_213657.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 1509,
+          "pos_rate": 0.882,
+          "auc": 0.5026,
+          "pr_auc": 0.883,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 0.0421,
+          "confusion": {
+            "tn": 178,
+            "fp": 0,
+            "fn": 1331,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 1509,
+          "pos_rate": 0.882,
+          "auc": 0.5041,
+          "pr_auc": 0.8829,
+          "threshold": 0.5,
+          "f1": 0.9296,
+          "precision": 0.882,
+          "recall": 0.9827,
+          "recall_at_fpr10": 0.0,
+          "confusion": {
+            "tn": 3,
+            "fp": 175,
+            "fn": 23,
+            "tp": 1308
+          },
+          "alarms_per_min": 0.2
+        }
+      },
+      "logreg": {
+        "n": 1509,
+        "pos_rate": 0.882,
+        "auc": 0.5383,
+        "pr_auc": 0.888,
+        "threshold": 0.8746,
+        "f1": 0.003,
+        "precision": 1.0,
+        "recall": 0.0015,
+        "recall_at_fpr10": 0.0789,
+        "confusion": {
+          "tn": 178,
+          "fp": 0,
+          "fn": 1329,
+          "tp": 2
+        },
+        "quiet": false,
+        "alarms_per_min": 0.0
+      },
+      "hgb": {
+        "n": 1509,
+        "pos_rate": 0.882,
+        "auc": 0.5176,
+        "pr_auc": 0.8957,
+        "threshold": 0.2839,
+        "f1": 0.2875,
+        "precision": 0.9153,
+        "recall": 0.1705,
+        "recall_at_fpr10": 0.1548,
+        "confusion": {
+          "tn": 157,
+          "fp": 21,
+          "fn": 1104,
+          "tp": 227
+        },
+        "quiet": false,
+        "alarms_per_min": 2.79
+      }
+    },
+    {
+      "fold": "probe_outage_far_20261204_234211.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 1508,
+          "pos_rate": 0.5431,
+          "auc": 0.6604,
+          "pr_auc": 0.7766,
+          "threshold": 0.5,
+          "f1": 0.335,
+          "precision": 0.9651,
+          "recall": 0.2027,
+          "recall_at_fpr10": 0.2454,
+          "confusion": {
+            "tn": 683,
+            "fp": 6,
+            "fn": 653,
+            "tp": 166
+          },
+          "alarms_per_min": 0.2
+        },
+        "rule": {
+          "n": 1508,
+          "pos_rate": 0.5431,
+          "auc": 0.9321,
+          "pr_auc": 0.9083,
+          "threshold": 0.5,
+          "f1": 0.9205,
+          "precision": 0.9155,
+          "recall": 0.9255,
+          "recall_at_fpr10": 0.0,
+          "confusion": {
+            "tn": 619,
+            "fp": 70,
+            "fn": 61,
+            "tp": 758
+          },
+          "alarms_per_min": 0.6
+        }
+      },
+      "logreg": {
+        "n": 1508,
+        "pos_rate": 0.5431,
+        "auc": 0.9634,
+        "pr_auc": 0.9755,
+        "threshold": 0.5014,
+        "f1": 0.9291,
+        "precision": 0.9378,
+        "recall": 0.9206,
+        "recall_at_fpr10": 0.9426,
+        "confusion": {
+          "tn": 639,
+          "fp": 50,
+          "fn": 65,
+          "tp": 754
+        },
+        "quiet": false,
+        "alarms_per_min": 1.0
+      },
+      "hgb": {
+        "n": 1508,
+        "pos_rate": 0.5431,
+        "auc": 0.9603,
+        "pr_auc": 0.9708,
+        "threshold": 0.3007,
+        "f1": 0.9287,
+        "precision": 0.9525,
+        "recall": 0.906,
+        "recall_at_fpr10": 0.9255,
+        "confusion": {
+          "tn": 652,
+          "fp": 37,
+          "fn": 77,
+          "tp": 742
+        },
+        "quiet": false,
+        "alarms_per_min": 0.6
+      }
+    },
+    {
+      "fold": "probe_person_3m_20261130_205358.csv",
+      "quiet": true,
+      "baselines": {
+        "persistence": {
+          "n": 1510,
+          "pos_rate": 0.0146,
+          "auc": 0.6748,
+          "pr_auc": 0.0277,
+          "threshold": 0.5,
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "recall_at_fpr10": 0.1364,
+          "confusion": {
+            "tn": 1488,
+            "fp": 0,
+            "fn": 22,
+            "tp": 0
+          },
+          "alarms_per_min": 0.0
+        },
+        "rule": {
+          "n": 1510,
+          "pos_rate": 0.0146,
+          "auc": 0.6441,
+          "pr_auc": 0.0272,
+          "threshold": 0.5,
+          "f1": 0.0317,
+          "precision": 0.0244,
+          "recall": 0.0455,
+          "recall_at_fpr10": 0.2273,
+          "confusion": {
+            "tn": 1448,
+            "fp": 40,
+            "fn": 21,
+            "tp": 1
+          },
+          "alarms_per_min": 0.6
+        }
+      },
+      "logreg": {
+        "n": 1510,
+        "pos_rate": 0.0146,
+        "auc": 0.7196,
+        "pr_auc": 0.0411,
+        "threshold": 0.4788,
+        "f1": 0.0444,
+        "precision": 0.0435,
+        "recall": 0.0455,
+        "recall_at_fpr10": 0.2727,
+        "confusion": {
+          "tn": 1466,
+          "fp": 22,
+          "fn": 21,
+          "tp": 1
+        },
+        "quiet": true,
+        "alarms_per_min": 0.6
+      },
+      "hgb": {
+        "n": 1510,
+        "pos_rate": 0.0146,
+        "auc": 0.6465,
+        "pr_auc": 0.0687,
+        "threshold": 0.4012,
+        "f1": 0.0645,
+        "precision": 0.1111,
+        "recall": 0.0455,
+        "recall_at_fpr10": 0.1818,
+        "confusion": {
+          "tn": 1480,
+          "fp": 8,
+          "fn": 21,
+          "tp": 1
+        },
+        "quiet": true,
+        "alarms_per_min": 0.8
+      }
+    },
+    {
+      "fold": "probe_wall_5m_20261130_220206.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 2425,
+          "pos_rate": 0.2247,
+          "auc": 0.8711,
+          "pr_auc": 0.7515,
+          "threshold": 0.5,
+          "f1": 0.6334,
+          "precision": 0.7989,
+          "recall": 0.5248,
+          "recall_at_fpr10": 0.6532,
+          "confusion": {
+            "tn": 1808,
+            "fp": 72,
+            "fn": 259,
+            "tp": 286
+          },
+          "alarms_per_min": 0.74
+        },
+        "rule": {
+          "n": 2425,
+          "pos_rate": 0.2247,
+          "auc": 0.8651,
+          "pr_auc": 0.6646,
+          "threshold": 0.5,
+          "f1": 0.668,
+          "precision": 0.7367,
+          "recall": 0.611,
+          "recall_at_fpr10": 0.6917,
+          "confusion": {
+            "tn": 1761,
+            "fp": 119,
+            "fn": 212,
+            "tp": 333
+          },
+          "alarms_per_min": 0.12
+        }
+      },
+      "logreg": {
+        "n": 2425,
+        "pos_rate": 0.2247,
+        "auc": 0.8602,
+        "pr_auc": 0.76,
+        "threshold": 0.5122,
+        "f1": 0.693,
+        "precision": 0.6943,
+        "recall": 0.6917,
+        "recall_at_fpr10": 0.7046,
+        "confusion": {
+          "tn": 1714,
+          "fp": 166,
+          "fn": 168,
+          "tp": 377
+        },
+        "quiet": false,
+        "alarms_per_min": 1.11
+      },
+      "hgb": {
+        "n": 2425,
+        "pos_rate": 0.2247,
+        "auc": 0.8173,
+        "pr_auc": 0.6358,
+        "threshold": 0.2749,
+        "f1": 0.5674,
+        "precision": 0.519,
+        "recall": 0.6257,
+        "recall_at_fpr10": 0.5284,
+        "confusion": {
+          "tn": 1564,
+          "fp": 316,
+          "fn": 204,
+          "tp": 341
+        },
+        "quiet": false,
+        "alarms_per_min": 10.77
+      }
+    },
+    {
+      "fold": "probe_wall_5m_2_20261130_221028.csv",
+      "quiet": false,
+      "baselines": {
+        "persistence": {
+          "n": 2425,
+          "pos_rate": 0.0862,
+          "auc": 0.7622,
+          "pr_auc": 0.2559,
+          "threshold": 0.5,
+          "f1": 0.2071,
+          "precision": 0.32,
+          "recall": 0.1531,
+          "recall_at_fpr10": 0.3158,
+          "confusion": {
+            "tn": 2148,
+            "fp": 68,
+            "fn": 177,
+            "tp": 32
+          },
+          "alarms_per_min": 0.74
+        },
+        "rule": {
+          "n": 2425,
+          "pos_rate": 0.0862,
+          "auc": 0.7139,
+          "pr_auc": 0.1963,
+          "threshold": 0.5,
+          "f1": 0.2953,
+          "precision": 0.2773,
+          "recall": 0.3158,
+          "recall_at_fpr10": 0.3541,
+          "confusion": {
+            "tn": 2044,
+            "fp": 172,
+            "fn": 143,
+            "tp": 66
+          },
+          "alarms_per_min": 0.37
+        }
+      },
+      "logreg": {
+        "n": 2425,
+        "pos_rate": 0.0862,
+        "auc": 0.5867,
+        "pr_auc": 0.2433,
+        "threshold": 0.4818,
+        "f1": 0.25,
+        "precision": 0.2814,
+        "recall": 0.2249,
+        "recall_at_fpr10": 0.3254,
+        "confusion": {
+          "tn": 2096,
+          "fp": 120,
+          "fn": 162,
+          "tp": 47
+        },
+        "quiet": false,
+        "alarms_per_min": 1.11
+      },
+      "hgb": {
+        "n": 2425,
+        "pos_rate": 0.0862,
+        "auc": 0.7212,
+        "pr_auc": 0.242,
+        "threshold": 0.2741,
+        "f1": 0.2833,
+        "precision": 0.2538,
+        "recall": 0.3206,
+        "recall_at_fpr10": 0.3254,
+        "confusion": {
+          "tn": 2019,
+          "fp": 197,
+          "fn": 142,
+          "tp": 67
+        },
+        "quiet": false,
+        "alarms_per_min": 7.67
+      }
+    }
+  ],
+  "models": {
+    "persistence": {
+      "auc_mean": 0.7082,
+      "f1_mean": 0.2522,
+      "recall_mean": 0.1867,
+      "pr_auc_mean": 0.5634,
+      "positive_rate_mean": 0.3581
+    },
+    "rule": {
+      "auc_mean": 0.7334,
+      "f1_mean": 0.6185,
+      "recall_mean": 0.6412,
+      "pr_auc_mean": 0.5595,
+      "positive_rate_mean": 0.3581
+    },
+    "logreg": {
+      "auc_mean": 0.7165,
+      "f1_mean": 0.4294,
+      "recall_mean": 0.4268,
+      "pr_auc_mean": 0.6024,
+      "positive_rate_mean": 0.3581
+    },
+    "hgb": {
+      "auc_mean": 0.736,
+      "f1_mean": 0.4598,
+      "recall_mean": 0.4561,
+      "pr_auc_mean": 0.5843,
+      "positive_rate_mean": 0.3581
+    }
+  },
+  "deployment": {
+    "train_traces": [
+      "probe_A_1_20261129_192129.csv",
+      "probe_far_corridor_20261130_222035.csv",
+      "probe_good_3m_open_20261130_204041.csv",
+      "probe_good_corner_20261130_204703.csv",
+      "probe_good_desk_20261130_195929.csv",
+      "probe_good_desk_2_20261130_203010.csv",
+      "probe_inject_delay_20261130_213055.csv",
+      "probe_inject_loss_20261130_213657.csv",
+      "probe_outage_far_20261204_234211.csv",
+      "probe_person_3m_20261130_205358.csv",
+      "probe_wall_5m_20261130_220206.csv",
+      "probe_wall_5m_2_20261130_221028.csv"
+    ],
+    "train_rows": 19335,
+    "seed": 0,
+    "feature_version": "centered-v1"
+  },
+  "lead_time_s": {
+    "median": 4.4,
+    "p90": 5.0,
+    "n_events": 82
+  }
+}

@@ -159,7 +159,7 @@ def sweep(traces, probs, model: str, thresholds):
 def recommend(rows, max_rate: float):
     ok = [r for r in rows if (r["quiet_alarms_mean_per_min"] or 0) <= max_rate
           and r["quiet_alarms_max_per_min"] is not None]
-    return max(ok, key=lambda r: r["recall"]) if ok else None
+    return max(ok, key=lambda r: (r["recall"], r["precision"], -abs(r["threshold"] - 0.5))) if ok else None
 
 
 def write_report(out: Path, traces, probs, sweep_rows, shipped_th: float):
@@ -242,7 +242,7 @@ def write_report(out: Path, traces, probs, sweep_rows, shipped_th: float):
     lines += ["", f"> 当前部署模型阈值 {shipped_th:.3f} 来自训练集 5 折 OOF 的 F1 最优点，",
               "> 是否适合调度场景由上表权衡决定。", "",
               "## 4. 用途", "",
-              "- 调度器（P2）的模型与阈值依据：推荐阈值 0.50（静默误报均值 0.38 次/分），保守可用 0.55；",
+              "- 调度器（P2）的模型与阈值依据：按第 3 节的静默误报预算选择阈值；",
               "- 对照实验（P4）的消融基线：把阈值与模型当作两个可调维度；",
               "- 答辩证据（P6）：`docs/04-预测器.md` 第 10 节与 `docs/06-答辩要点.md` 证据清单引用本表。",
               ""]
@@ -286,6 +286,7 @@ def plot(out: Path, sweep_rows, shipped_th: float):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="分场景指标 + 阈值扫描（离线，不依赖板子）")
+    ap.add_argument("--model", type=Path, default=ROOT / "models" / "model.joblib")
     ap.add_argument("--data", default="data")
     ap.add_argument("--out", default="analysis")
     ap.add_argument("--seed", type=int, default=0)
@@ -307,7 +308,7 @@ def main(argv=None) -> int:
     probs = loto_probs(traces, args.seed)
 
     shipped_th = 0.339
-    bundle_path = ROOT / "models" / "model.joblib"
+    bundle_path = args.model
     if bundle_path.exists():
         try:
             import joblib

@@ -35,7 +35,7 @@ def model_hash(model_path: Path, kind: str) -> str:
     （重训后还没提交）时，短哈希说明不了用的是哪个模型，这时改用模型文件内容的 SHA-256 前 7 位。
     """
     rev = _git(["rev-parse", "--short", "HEAD"], model_path.parent)
-    if rev and not _git(["status", "--porcelain", "--", str(model_path)], model_path.parent):
+    if rev and _git(["ls-files", "--", model_path.name], model_path.parent) and not _git(["status", "--porcelain", "--", str(model_path)], model_path.parent):
         return "%s:%s" % (kind, rev)
     return "%s:f%s" % (kind, hashlib.sha256(model_path.read_bytes()).hexdigest()[:7])
 
@@ -54,6 +54,8 @@ class Predictor:
         for w in caught:                           # 版本告警换成 episode.load_predictor 里的一句提示，其余的照常发出
             if "from version" not in str(w.message):
                 warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        if b.get("feature_version") != "centered-v1":
+            warnings.warn("旧模型与新版特征口径不同，仅供联调。请用 scripts/prepare_field.py 重训。")
         self.model = b["model"]
         self.features = list(b["features"])
         if self.features != FEATURES:
