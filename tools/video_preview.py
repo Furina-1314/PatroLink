@@ -30,6 +30,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS",
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="CamStream RTP 预览/录制")
     ap.add_argument("--sdp", default="stream_720p.sdp", help="CamStream 生成的 SDP 文件")
+    ap.add_argument("--file", default="", help="改为解码本地 H.264 裸流（rtp_monitor --dump-h264 的产物）")
     ap.add_argument("--record", default="", help="录制到 MP4（可选）")
     ap.add_argument("--seconds", type=float, default=0, help="运行时长，0 表示直到退出")
     ap.add_argument("--no-window", action="store_true", help="不弹窗（只录制/统计）")
@@ -41,11 +42,15 @@ def main(argv=None) -> int:
     except ImportError:
         sys.exit("需要 opencv-python：pip install opencv-python")
 
-    sdp = Path(args.sdp)
-    if not sdp.is_file():
-        sys.exit(f"找不到 SDP：{sdp}。CamStream 启动时会生成；确认路径与 c= 地址。")
-
-    cap = cv2.VideoCapture(str(sdp))
+    if args.file:
+        src = Path(args.file)
+        if not src.is_file():
+            sys.exit(f"找不到文件：{src}")
+    else:
+        src = Path(args.sdp)
+        if not src.is_file():
+            sys.exit(f"找不到 SDP：{src}。CamStream 启动时会生成；确认路径与 c= 地址。")
+    cap = cv2.VideoCapture(str(src))
     if not cap.isOpened():
         sys.exit(
             "无法打开流。检查：\n"

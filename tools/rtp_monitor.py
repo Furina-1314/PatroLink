@@ -24,16 +24,27 @@ import time
 from pathlib import Path
 
 
+def recv_exact(sock, n: int):
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            return None
+        buf.extend(chunk)
+    return bytes(buf)
+
+
 def now_us() -> int:
     return time.monotonic_ns() // 1000
 
 
 class RtpMonitor:
-    def __init__(self, port: int, out_dir: Path, pt: int, dump_h264: bool):
+    def __init__(self, port: int, out_dir: Path, pt: int, dump_h264: bool, tcp: str = ""):
         self.port = port
         self.out_dir = out_dir
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.pt = pt
+        self.tcp = tcp
         self.dump_h264 = dump_h264
 
         self.frames_csv = (out_dir / "frames.csv").open("w", encoding="utf-8", newline="")
@@ -81,7 +92,7 @@ class RtpMonitor:
         nal_type = p[0] & 0x1F
         if nal_type == 28 and len(p) >= 2:            # FU-A 分片
             fu = p[1]
-            start, end, typ = fu & 0x80, fu & 0x10, fu & 0x1F
+            start, end, typ = fu & 0x80, fu & 0x40, fu & 0x1F
             if start:
                 self._fua = bytearray([p[0] & 0xE0 | typ]) + p[2:]
             elif self._fua is not None:
@@ -146,19 +157,39 @@ class RtpMonitor:
 
     # ---------------- 主循环 ----------------
     def run(self, duration: float):
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
-        sock.bind(("0.0.0.0", self.port))
-        sock.settimeout(0.5)
-        print(f"[net] listening RTP on udp:{self.port} (PT={self.pt or 'any'})")
         deadline = time.monotonic() + duration if duration > 0 else None
+        if self.tcp:
+            host, port_s = self.tcp.rsplit(":", 1)
+            sock = socket.create_connection((host, int(port_s)), timeout=10)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            sock.settimeout(1.0)
+
+            def recv_pkt():
+                hdr = recv_exact(sock, 4)
+                if hdr is None:
+                    raise SystemExit("relay 断开")
+                n = int.from_bytes(hdr, "big")
+                data = recv_exact(sock, n)
+                if data is None:
+                    raise SystemExit("relay 断开")
+                return data, None
+            print(f"[net] RTP over TCP {self.tcp} (PT={self.pt or 'any'})")
+        else:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
+            sock.bind(("0.0.0.0", self.port))
+            sock.settimeout(0.5)
+
+            def recv_pkt():
+                return sock.recvfrom(65535)
+            print(f"[net] listening RTP on udp:{self.port} (PT={self.pt or 'any'})")
         try:
             while True:
                 if deadline and time.monotonic() > deadline:
                     break
                 try:
-                    data, _addr = sock.recvfrom(65535)
+                    data, _addr = recv_pkt()
                 except socket.timeout:
                     continue
                 if len(data) < 12:
@@ -267,6 +298,7 @@ class RtpMonitor:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="RTP/H.264 接收监控（CamStream 推流）")
     ap.add_argument("--port", type=int, default=5000)
+    ap.add_argument("--tcp", default="", help="通过板端 TCP 中继接收，格式 host:port（防火墙单向阻断时用）")
     ap.add_argument("--duration", type=float, default=60.0, help="监听时长（秒），0 表示不限")
     ap.add_argument("--pt", type=int, default=96, help="RTP 载荷类型，0 表示不过滤")
     ap.add_argument("--out", default="captures/rtp")
@@ -276,7 +308,7 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    RtpMonitor(args.port, Path(args.out), args.pt, args.dump_h264).run(args.duration)
+    RtpMonitor(args.port, Path(args.out), args.pt, args.dump_h264, args.tcp).run(args.duration)
     return 0
 
 
