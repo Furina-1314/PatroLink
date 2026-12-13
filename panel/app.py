@@ -794,6 +794,37 @@ with tabs[4]:
         st.markdown(f"- 共 {len(trace_files)} 条，合计 {total_s/60:.1f} 分钟，{total_n} 个包；"
                     f"约 {total_n/20/0.2:.0f} 个滑窗样本（20 Hz、步长 0.2 s）")
 
+    join_csv = ROOT / "analysis" / "video_link_join.csv"
+    join_json = ROOT / "analysis" / "video_link_join.json"
+    st.markdown("---")
+    st.subheader("视频与链路对齐（CamStream）")
+    if join_csv.is_file():
+        jd = pd.read_csv(join_csv, encoding="utf-8-sig")
+        t = (jd["sec_wall_ms"] - jd["sec_wall_ms"].min()) / 1000.0
+        fig = make_subplots(specs=[[{"secondary_y": True}]])
+        fig.add_trace(go.Scatter(x=t, y=jd["video_mbps"], name="视频 Mbps",
+                                 line=dict(color=ORANGE, width=1.6)), secondary_y=False)
+        fig.add_trace(go.Scatter(x=t, y=jd["link_loss_rate"], name="链路丢包率",
+                                 line=dict(color=TEAL, width=1.4)), secondary_y=True)
+        fig.update_yaxes(title_text="Mbps", secondary_y=False)
+        fig.update_yaxes(title_text="丢包率", secondary_y=True)
+        fig.update_xaxes(title_text="时间 (s)")
+        fig.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10),
+                          legend=dict(orientation="h", yanchor="bottom", y=1.02),
+                          hovermode="x unified")
+        st.plotly_chart(fig, width="stretch")
+        if join_json.is_file():
+            js = json.loads(join_json.read_text(encoding="utf-8"))
+            st.caption(f"视频均值 {js.get('video_mbps_mean')} Mbps / {js.get('video_fps_mean')} fps；"
+                       f"与链路丢包相关系数 {js.get('corr_video_mbps_vs_link_loss')}；"
+                       f"共 {js.get('seconds')} 秒。")
+        with st.expander("逐秒对齐表"):
+            st.dataframe(jd, width="stretch", hide_index=True)
+    else:
+        st.caption("还没有对齐数据。命令："
+                   "`python tools/join_video_link.py --rtp captures/rtp_x/frames.csv "
+                   "--timeline runtime/p2_*.jsonl --out analysis`")
+
 # ---------------- Tab 6: 演示脚本
 with tabs[5]:
     st.markdown(
