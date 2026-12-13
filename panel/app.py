@@ -2,12 +2,13 @@
 # -*- coding: utf-8 -*-
 """PatroLink 可视化面板（Streamlit）。
 
-五个页签：
+六个页签：
     1) 采集回放：一条 trace 的 RTT/RSSI/丢包曲线 + 恶化区间 + 模型预测概率 + 提前量
     2) 时间线回放：读 timeline.jsonl，按 tick 画链路/预测/动作/耗时，回答"这一帧为何降级"
-    3) 模型评估：AUC/F1/误报/提前量对比（含基线）、ROC/PR、离线阈值扫描
-    4) 数据总览：manifest 记账表、场景覆盖、缺失项提醒
-    5) 使用说明：演示时怎么点、怎么说
+    3) 策略对比：rule / lookahead / hysteresis 三策略回放汇总（analysis/p2_policy_summary.csv）
+    4) 模型评估：AUC/F1/误报/提前量对比（含基线）、ROC/PR、离线阈值扫描
+    5) 数据总览：manifest 记账表、场景覆盖、缺失项提醒
+    6) 使用说明：演示时怎么点、怎么说
 
 运行：
     pip install -r requirements.txt        # 含 streamlit / plotly
@@ -319,7 +320,7 @@ def fig_metric_bars(metrics: dict):
 # ---------------------------------------------------------------- 时间线
 def timeline_files():
     out = []
-    for name in ("logs", "runtime"):
+    for name in ("runtime", "logs"):
         d = ROOT / name
         if d.is_dir():
             out.extend(sorted(d.glob("*.jsonl")))
@@ -420,9 +421,52 @@ def decision_table(t: pd.DataFrame) -> pd.DataFrame:
     return t[cols] if cols else t
 
 
+# ---------------------------------------------------------------- 策略对比
+POLICY_LABEL = {"rule": "规则基线", "lookahead": "一步前瞻", "hysteresis": "预测+滞回"}
+POLICY_COLOR = {"rule": GRAY, "lookahead": ORANGE, "hysteresis": NAVY}
+
+
+@st.cache_data(show_spinner=False)
+def policy_summary() -> pd.DataFrame:
+    p = ROOT / "analysis" / "p2_policy_summary.csv"
+    if not p.is_file():
+        return pd.DataFrame()
+    return pd.read_csv(p, encoding="utf-8-sig")
+
+
+def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for name, g in df.groupby("policy"):
+        hits = float(pd.to_numeric(g["hit"], errors="coerce").fillna(0).sum())
+        events = float(pd.to_numeric(g["events"], errors="coerce").fillna(0).sum())
+        lead = pd.to_numeric(g["lead_median_s"], errors="coerce").dropna()
+        q = g[pd.to_numeric(g["quiet"], errors="coerce") == 1]
+        fd_src = q if len(q) else g
+        rows.append({
+            "策略": name,
+            "说明": POLICY_LABEL.get(name, name),
+            "提前降档": f"{int(hits)}/{int(events)}",
+            "静默误降/分": round(float(pd.to_numeric(fd_src["false_down_per_min"], errors="coerce").mean()), 3),
+            "平均发送 Mbps": round(float(pd.to_numeric(g["wire_mbps_mean"], errors="coerce").mean()), 2),
+            "切换/分": round(float(pd.to_numeric(g["switch_per_min"], errors="coerce").mean()), 2),
+            "降档/分": round(float(pd.to_numeric(g["down_per_min"], errors="coerce").mean()), 2),
+            "提前量中位 s": round(float(lead.median()), 2) if len(lead) else None,
+        })
+    return pd.DataFrame(rows)
+
+
+def fig_policy_bars(agg: pd.DataFrame):
+    fig = go.Figure()
+    for col, color in (("静默误降/分", ORANGE), ("切换/分", TEAL), ("平均发送 Mbps", NAVY)):
+        fig.add_trace(go.Bar(name=col, x=agg["说明"], y=agg[col], marker_color=color))
+    fig.update_layout(barmode="group", height=340, margin=dict(l=10, r=10, t=30, b=10),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02))
+    return fig
+
+
 # ---------------------------------------------------------------- UI
 st.title("PatroLink · 链路数据与预测面板")
-st.caption("采集回放 → 时间线回放 → 模型评估 → 数据总览。数据来自本机 `traces/`、`logs/`、`models/` 与 `analysis/`，不手工补数。")
+st.caption("采集回放 → 时间线回放 → 策略对比 → 模型评估 → 数据总览。数据来自本机 `traces/`、`logs/`、`models/` 与 `analysis/`，不手工补数。")
 
 with st.sidebar:
     st.header("数据源")
@@ -455,7 +499,7 @@ with st.sidebar:
     st.markdown("—")
     st.caption("提示：先把探针 CSV 放进 traces/，再跑 `ml/train_predictor.py`；两侧都有数据时面板最完整。")
 
-tabs = st.tabs(["采集回放", "时间线回放", "模型评估", "数据总览", "使用说明"])
+tabs = st.tabs(["采集回放", "时间线回放", "策略对比", "模型评估", "数据总览", "使用说明"])
 
 # ---------------- Tab 1
 with tabs[0]:
@@ -524,8 +568,8 @@ with tabs[1]:
                 "现在可以先看 `logs/sample_frames.jsonl` 的格式。")
     else:
         names = [str(Path(f).relative_to(ROOT)) for f in files]
-        sel = st.selectbox("选择时间线日志", range(len(names)), format_func=lambda i: names[i])
-        raw = load_timeline(files[sel])
+        sel = st.radio("选择时间线日志", options=names, index=0)
+        raw = load_timeline(files[names.index(sel)])
         ticks = timeline_ticks(raw)
         if ticks.empty:
             st.warning("这份日志里没有 `event=tick` 的记录。")
@@ -550,9 +594,8 @@ with tabs[1]:
             st.dataframe(dec, width="stretch", hide_index=True)
 
             st.markdown("**单 tick 详情**")
-            idx = st.selectbox("选择 tick", range(len(ticks)),
-                               format_func=lambda i: f"t={ticks['t_s'].iloc[i]:.2f}s "
-                                                     f"frame={ticks.get('frame_id', pd.Series()).iloc[i] if 'frame_id' in ticks else '-'}")
+            idx = st.selectbox("选择 tick", options=list(range(len(ticks))))
+            st.caption(f"t={ticks['t_s'].iloc[idx]:.2f}s ｜ frame_id={ticks['frame_id'].iloc[idx] if 'frame_id' in ticks else '-'}")
             row = ticks.iloc[idx]
             info = json.loads(row.to_json())
             st.json(info)
@@ -563,8 +606,27 @@ with tabs[1]:
                 st.caption("这份日志没有 `act_reason/why` 字段（v0.1 帧级日志）；"
                            "接入决策字段后，这里会显示“为什么降级”。")
 
-# ---------------- Tab 3: 模型评估
+# ---------------- Tab 3: 策略对比
 with tabs[2]:
+    ps = policy_summary()
+    if ps.empty:
+        st.info("""还没有策略回放汇总。生成方法：
+
+`python runtime/episode.py --mode replay --trace data/probe_wall_5m_*.csv --out runtime`
+
+`python scripts/eval_episode.py "runtime/p2_replay_*.jsonl" --out analysis/p2_policy_summary.csv`""")
+    else:
+        agg = policy_aggregate(ps)
+        st.subheader("三策略回放汇总（样本内自检，非实链结论）")
+        st.dataframe(agg, width="stretch", hide_index=True)
+        st.plotly_chart(fig_policy_bars(agg), width="stretch")
+        st.caption("数据来自 `analysis/p2_policy_summary.csv`；预测策略降低静默误降，但切换更频繁，"
+                   "提前命中未超过规则基线——答辩时按这个口径如实表述。")
+        with st.expander("逐 trace 明细"):
+            st.dataframe(ps, width="stretch", hide_index=True)
+
+# ---------------- Tab 4: 模型评估
+with tabs[3]:
     if not model_dirs:
         st.info("还没有训练产物。先跑：\n\n"
                 "`python ml/build_dataset.py --traces \"traces/probe_*.csv\"`\n\n"
@@ -651,8 +713,8 @@ with tabs[2]:
                     else:
                         st.caption("未生成该图（训练时加了 --no-plot？）")
 
-# ---------------- Tab 4: 数据总览
-with tabs[3]:
+# ---------------- Tab 5: 数据总览
+with tabs[4]:
     man = manifest_df(traces_dir)
     if not man.empty:
         st.subheader("采集记账表（manifest.csv）")
@@ -693,8 +755,8 @@ with tabs[3]:
         st.markdown(f"- 共 {len(trace_files)} 条，合计 {total_s/60:.1f} 分钟，{total_n} 个包；"
                     f"约 {total_n/20/0.2:.0f} 个滑窗样本（20 Hz、步长 0.2 s）")
 
-# ---------------- Tab 5: 使用说明
-with tabs[4]:
+# ---------------- Tab 6: 使用说明
+with tabs[5]:
     st.markdown(
         """
 ### 演示时怎么点（3 分钟版）
@@ -703,8 +765,9 @@ with tabs[4]:
 2. **采集回放**：选 `wall_5m` → RTT 台阶 + 橙色恶化区间；再选 `good_desk` → 曲线平稳（对比出"位置真的影响链路"）；
 3. **时间线回放**：选一条调度器日志（`runtime/*.jsonl`）→ 绿虚线是动作切换，橙线是预测概率；看下方"决策记录"和"单 tick 详情"，
    回答"**这一帧为什么降级**"（`act_reason` / `why`）；
-4. **模型评估**：看模型 vs 基线的 F1/误报，再看"离线阈值扫描"给出的建议阈值（0.50）——说明阈值不是拍脑袋；
-5. **数据总览**：manifest 的逐条记录与场景覆盖。
+4. **策略对比**：三种策略的回放汇总——预测策略把静默误降从 0.41 降到 0.02 次/分，但切换更频繁；
+5. **模型评估**：看模型 vs 基线的 F1/误报，再看"离线阈值扫描"给出的建议阈值（0.50）——说明阈值不是拍脑袋；
+6. **数据总览**：manifest 的逐条记录与场景覆盖。
 
 ### 这个面板和最终系统什么关系
 
