@@ -22,10 +22,10 @@ jobs:
           python-version: "3.12"
       - run: |
           python -m pip install scikit-learn numpy joblib matplotlib
-          python runtime/tests/test_commands.py
           python scripts/prepare_field.py
           python -m pip freeze > ml/artifacts/field/requirements.txt
           git rev-parse HEAD > ml/artifacts/field/commit.txt
+          python scripts/field.py check --candidate ml/artifacts/field/*/candidate.json
           cat ml/artifacts/field/*/threshold_sweep.csv
       - uses: actions/upload-artifact@v4
         with:

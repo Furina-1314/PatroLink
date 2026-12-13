@@ -73,6 +73,8 @@ def candidate(path):
     import joblib
     c = json.loads(path.read_text(encoding="utf-8"))
     model = Path(c["model"])
+    if not 0 < float(c["threshold"]) < 1 or float(c["selection"]["threshold"]) != c["threshold"]:
+        raise SystemExit("候选阈值与扫描记录不一致")
     if (hashlib.sha256(model.read_bytes()).hexdigest() != c["sha256"]
             or (sklearn.__version__, numpy.__version__, joblib.__version__, sys.version)
             != (c["sklearn"], c["numpy"], c["joblib"], c["python"])):
@@ -83,7 +85,7 @@ def candidate(path):
 def main():
     os.chdir(ROOT)
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action", choices=["plan", "tiers", "run"], nargs="?", default="plan")
+    ap.add_argument("action", choices=["plan", "check", "tiers", "run"], nargs="?", default="plan")
     ap.add_argument("--board", default=os.environ.get("PATROLINK_BOARD"))
     ap.add_argument("--candidate", type=Path)
     ap.add_argument("--start", type=int, default=1)
@@ -97,17 +99,31 @@ def main():
         for i, (rep, scene, policy) in rows:
             print(f"{i:02}  第{rep}轮  {scene:8} {policy}")
         return
+    if args.action in ("check", "run"):
+        if not args.candidate:
+            ap.error("请用 --candidate 指定 prepare_field.py 产出的 candidate.json")
+        config = candidate(args.candidate)
+        if args.action == "check":
+            sys.path.insert(0, str(ROOT / "runtime"))
+            from predictor import Predictor
+            import numpy as np
+            predictor = Predictor(config["model"])
+            try:
+                p = predictor.proba(np.full(13, np.nan))
+                if not 0 <= p <= 1:
+                    raise SystemExit("模型自检概率异常")
+                print("候选包校验通过", config["sha256"], "阈值", config["threshold"])
+            finally:
+                predictor.close()
+            return
     if not args.board:
         ap.error("请设置 PATROLINK_BOARD 或 --board")
-    if args.action == "run" and not args.candidate:
-        ap.error("请用 --candidate 指定 prepare_field.py 产出的 candidate.json")
     out = Path("traces") / ("field_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
     out.mkdir(parents=True)
     print("数据目录", out.resolve())
     if args.action == "tiers":
         tiers(args.board, out)
         return
-    config = candidate(args.candidate)
     (out / "candidate.json").write_bytes(args.candidate.read_bytes())
     write(out / "plan.csv", ["id", "repeat", "scene", "policy", "seconds"],
           [(i, *row, args.duration) for i, row in rows])
