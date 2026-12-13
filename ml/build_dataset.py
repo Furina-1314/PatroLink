@@ -36,7 +36,7 @@ def load_trace(path: Path):
             rtt.append(float(row["rtt_ms"]) if row["rtt_ms"] not in ("", None) else np.nan)
             rssi.append(float(row["rssi_dbm"]) if row.get("rssi_dbm") not in ("", None) else np.nan)
             lost.append(int(row["lost"]))
-    order = np.argsort(ts)
+    order = np.argsort(ts, kind="stable")
     return {
         "name": path.name,
         "t": np.array(ts)[order],

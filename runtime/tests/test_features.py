@@ -89,6 +89,15 @@ def test_all_lost_window_is_nan_rtt():
     assert np.isnan(d["rtt_delta"]) and np.isnan(d["jitter_med"])
 
 
+def test_equal_timestamps_keep_input_order():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "probe_ties.csv"
+        path.write_text("wall_ms,rtt_ms,rssi_dbm,lost\n" +
+                        "".join(f"1000,{i},-40,0\n" for i in range(40)), encoding="utf-8")
+        assert list(bd.load_trace(path)["rtt"]) == list(range(40))
+
+
 def test_constant_and_linear_windows():
     from features import window_features
     v = np.full(40, 3.1)

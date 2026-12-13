@@ -58,7 +58,7 @@ def load_dataset(path: Path):
         d["t"] = np.array(d["t"])
         d["X"] = np.array(d["X"], dtype=float)
         d["y"] = np.array(d["y"], dtype=int)
-        order = np.argsort(d["t"])
+        order = np.argsort(d["t"], kind="stable")
         d["t"], d["X"], d["y"] = d["t"][order], d["X"][order], d["y"][order]
     return by_trace
 
@@ -99,7 +99,7 @@ def eval_probs(y, p, th):
         "f1": round(float(2 * tp / max(1, 2 * tp + fp + fn)), 4),
         "precision": round(float(tp / max(1, tp + fp)), 4),
         "recall": round(float(tp / max(1, tp + fn)), 4),
-        "recall_at_fpr10": round(recall_at_fpr(y, p, 0.10), 4),
+        "recall_at_fpr10": round(recall_at_fpr(y, p, 0.10), 4) if len(np.unique(y)) > 1 else None,
         "confusion": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
     }
 
@@ -353,7 +353,7 @@ def main(argv=None) -> int:
             print(f"\n预测提前量：中位数 {results['lead_time_s']['median']} s "
                   f"｜P90 {results['lead_time_s']['p90']} s ｜事件 {len(leads)}")
 
-    (out / "metrics.json").write_text(json.dumps(results, ensure_ascii=False, indent=2),
+    (out / "metrics.json").write_text(json.dumps(results, ensure_ascii=False, indent=2, allow_nan=False),
                                       encoding="utf-8")
     print(f"\n已保存：{out / 'metrics.json'}")
     print(f"        {out / 'model.joblib'}（hgb 主模型）")
