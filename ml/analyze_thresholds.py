@@ -286,6 +286,7 @@ def plot(out: Path, sweep_rows, shipped_th: float):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="分场景指标 + 阈值扫描（离线，不依赖板子）")
+    ap.add_argument("--model", type=Path, default=ROOT / "models" / "model.joblib")
     ap.add_argument("--data", default="data")
     ap.add_argument("--out", default="analysis")
     ap.add_argument("--seed", type=int, default=0)
@@ -307,7 +308,7 @@ def main(argv=None) -> int:
     probs = loto_probs(traces, args.seed)
 
     shipped_th = 0.339
-    bundle_path = ROOT / "models" / "model.joblib"
+    bundle_path = args.model
     if bundle_path.exists():
         try:
             import joblib

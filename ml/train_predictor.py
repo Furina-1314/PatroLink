@@ -242,7 +242,7 @@ def main(argv=None) -> int:
             print(f"  ! {name} 训练集只有一类，跳过")
             continue
 
-        Xtr_i, Xte_i, med_impute = impute(Xtr, Xte)
+        Xtr_i, Xte_i, _ = impute(Xtr, Xte)
         if args.split == "trace":
             tte = by_trace[name]["t"]
         print(f"\n── fold {name}: train={len(ytr)} test={len(yte)} 正例率 {yte.mean():.1%}")
@@ -277,20 +277,30 @@ def main(argv=None) -> int:
             print(f"   模型 {mname:12s} AUC={m['auc']} PR-AUC={m['pr_auc']} "
                   f"F1={m['f1']} P={m['precision']} R={m['recall']} "
                   f"Recall@FPR10={m['recall_at_fpr10']} (th={th:.3f})")
-            # 保存主模型
-            if mname == "hgb":
-                import joblib
-                joblib.dump({"model": model, "features": FEATURES,
-                             "window_s": args.window, "horizon_s": args.horizon,
-                             "step_s": args.step,
-                             "impute_median": med_impute, "rtt_thresh": args.rtt_thresh,
-                             "loss_thresh": args.loss_thresh, "threshold": th},
-                            out / "model.joblib")
+
 
         if "hgb" in preds_models:
             test_preds.append((name, tte, yte, preds_models["hgb"],
                                p_persist, p_rule, Xte_i, quiet))
         results["folds"].append(fold_res)
+
+    # 留一评估只生成样本外指标。部署包单独在所有输入样本上训练。
+    if not results["folds"]:
+        raise SystemExit("无有效评估折，未导出部署模型")
+    import joblib
+    X = np.vstack([by_trace[n]["X"] for n in traces])
+    y = np.concatenate([by_trace[n]["y"] for n in traces])
+    Xi, _, med = impute(X, X[:0])
+    th, _ = tune_threshold("hgb", Xi, y, args.seed)
+    model = make_models(args.seed)["hgb"]
+    fit_model("hgb", model, Xi, y, Xi[:1])
+    deployment = {"train_traces": traces, "train_rows": len(y), "seed": args.seed,
+                  "feature_version": "centered-v1"}
+    results["deployment"] = deployment
+    joblib.dump({"model": model, "features": FEATURES, "window_s": args.window,
+                 "horizon_s": args.horizon, "step_s": args.step, "impute_median": med,
+                 "rtt_thresh": args.rtt_thresh, "loss_thresh": args.loss_thresh,
+                 "threshold": th, **deployment}, out / "model.joblib")
 
     # 汇总（只在有事件的 fold 上比较 AUC/F1；静默 trace 单列误报率）
     for mname in ("persistence", "rule", "logreg", "hgb"):

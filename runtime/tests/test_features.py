@@ -89,5 +89,18 @@ def test_all_lost_window_is_nan_rtt():
     assert np.isnan(d["rtt_delta"]) and np.isnan(d["jitter_med"])
 
 
+def test_constant_and_linear_windows():
+    from features import window_features
+    v = np.full(40, 3.1)
+    x = dict(zip(FEATURES, window_features(v, np.full(40, -47.), np.zeros(40))))
+    for key in ("rssi_slope", "rtt_slope", "rssi_std", "rtt_std", "rtt_delta"):
+        assert x[key] == 0.0, (key, x[key])
+    for step in (-0.25, 0.001, 2.0):
+        s = bd.stats(10 + step * np.arange(40))
+        assert s["slope"] == step, s
+    assert bd.stats(np.array([1., np.nan, 2., 3.]))["slope"] == 1.
+    assert bd.stats(np.array([3., 4.]))["slope"] == 0.
+
+
 if __name__ == "__main__":
     raise SystemExit(run_tests(globals()))

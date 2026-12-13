@@ -1,0 +1,41 @@
+name: Field candidate
+on:
+  push:
+    branches: [feature/fzl-1213-field]
+    paths: ["ml/**", "runtime/features.py", ".github/workflows/field-candidate.yml", "data/probe_*.csv"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install scikit-learn numpy joblib matplotlib
+          mkdir -p candidate
+          python -m pip freeze > candidate/requirements.txt
+          git rev-parse HEAD > candidate/commit.txt
+          python runtime/tests/test_features.py
+          python ml/build_dataset.py --traces "data/probe_*.csv" --out /tmp/field.csv
+          python ml/train_predictor.py --data /tmp/field.csv --split trace --seed 0 --no-plot --out candidate
+          python -c "import joblib; b=joblib.load('candidate/model.joblib'); assert len(b['train_traces'])==12; print(b['train_rows'])"
+          python ml/analyze_thresholds.py --model candidate/model.joblib --out candidate/analysis
+          cat candidate/analysis/threshold_sweep.csv
+          python runtime/episode.py --trace "data/probe_*.csv" --model candidate/model.joblib --out /tmp/replay
+          python scripts/validate_log.py "/tmp/replay/*.jsonl" --strict
+          python scripts/eval_episode.py "/tmp/replay/*.jsonl" --out candidate/replay.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: field-candidate
+          path: candidate/
+          retention-days: 7
