@@ -373,13 +373,18 @@ def decision_table(t: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- 策略对比
-POLICY_LABEL = {"rule": "规则基线", "lookahead": "一步前瞻", "hysteresis": "预测+滞回"}
+POLICY_LABEL = {"rule": "规则基线", "lookahead": "一步前瞻", "hysteresis": "预测+滞回",
+                "fixed": "固定 L0", "fixed_pause": "固定 L0+暂停", "no_dwell": "去最小停留",
+                "no_rssi": "去 RSSI 特征"}
 POLICY_COLOR = {"rule": GRAY, "lookahead": ORANGE, "hysteresis": NAVY}
+POLICY_ORDER = ["fixed", "fixed_pause", "rule", "lookahead", "hysteresis", "no_dwell", "no_rssi"]
 
 
 def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
-    for name, g in df.groupby("policy"):
+    groups = list(df.groupby("policy"))
+    groups.sort(key=lambda kv: POLICY_ORDER.index(kv[0]) if kv[0] in POLICY_ORDER else 99)
+    for name, g in groups:
         hits = float(pd.to_numeric(g["hit"], errors="coerce").fillna(0).sum())
         events = float(pd.to_numeric(g["events"], errors="coerce").fillna(0).sum())
         lead = pd.to_numeric(g["lead_median_s"], errors="coerce").dropna()
@@ -449,7 +454,7 @@ with st.sidebar:
         st.error(f"评估数据不可用，请检查来源或切换到仓库评估。{exc}")
         st.stop()
     threshold = float(point["threshold"])
-    st.caption(f"调度阈值 {threshold:.2f} · 轨迹留一评估与样本内回放")
+    st.caption(f"调度阈值 {threshold:.2f} · 轨迹留一评估 + 离线策略对照（7 组）")
     if not model_dir:
         st.caption("仓库评估仅含统计表。运行 scripts/prepare_field.py 后可选本机候选并查看预测曲线。")
 
@@ -461,7 +466,17 @@ lead_text = "—" if pd.isna(point.lead_median_s) else f"{point.lead_median_s:.1
 alarm_text = f"{point.quiet_alarms_mean_per_min:.3f} 次/分"
 auc_text = (f"断连 AUC {outage_text}，平均 AUC 为 HGB {metrics['models']['hgb']['auc_mean']:.4f}、"
             f"规则 {metrics['models']['rule']['auc_mean']:.4f}")
-agg = policy_aggregate(ps)
+ablation_pt = ROOT / "analysis" / "ablation" / "per_trace.csv"
+ablation_ps = None
+policy_source_label = labels[selected]
+if ablation_pt.is_file():
+    ablation_ps = pd.read_csv(ablation_pt)
+    agg = policy_aggregate(ablation_ps)
+    policy_source_label = "离线消融 · 12 条轨迹 × 7 组 · 阈值 0.45（2026-12-14）"
+else:
+    agg = policy_aggregate(ps)
+ps_view = ablation_ps if ablation_ps is not None else ps
+ablation_note = "离线消融（7 组策略）" if ablation_ps is not None else "样本内回放"
 policy_rows = agg.set_index("策略")
 def comparison(key):
     return " → ".join(f"{policy_rows.loc[name, key]:.2f}" for name in ("rule", "lookahead"))
@@ -609,13 +624,14 @@ with tabs[2]:
 
 # ---------------- Tab 4: 策略对照
 with tabs[3]:
-    st.subheader("策略对照：三策略在同一批 trace 上回放")
-    st.subheader("三策略回放汇总（样本内自检）")
+    st.subheader("策略对照：7 组离线消融（同一批 12 条 trace 回放）" if ablation_ps is not None
+                 else "策略对照：三策略在同一批 trace 上回放")
     st.dataframe(agg, width="stretch", hide_index=True)
     st.plotly_chart(fig_policy_bars(agg), width="stretch")
-    st.caption(f"{labels[selected]} · {tradeoff}。按轨迹等权平均，静默误降仅统计 quiet=1。")
+    st.caption(f"{policy_source_label} · {tradeoff}。按轨迹等权平均，静默误降仅统计 quiet=1；"
+               "样本内回放，仅用于机制消融，实链仅首轮 n=1。")
     with st.expander("逐 trace 明细"):
-        st.dataframe(ps, width="stretch", hide_index=True)
+        st.dataframe(ps_view, width="stretch", hide_index=True)
 
 with tabs[4]:
     st.subheader("模型与基线（留一评估）")
@@ -717,7 +733,7 @@ with tabs[5]:
 2. **装置**：一块 STM32MP257 板端节点（20 Hz UDP 探测 + 可控打流），配 2.4 GHz WiFi 和板端 `netem` 注入，同一链路条件可以反复复现。
 3. **方法**：用过去 2 秒的 RTT/丢包/RSSI 预测未来 1 秒是否恶化；调度器据此提前降档，升档带滞回。
 4. **证据**：{count} 条轨迹、{deployment['train_rows']:,} 个窗口。{auc_text}。阈值 {threshold:.2f}，命中提前量中位 {lead_text}，静默误报均值 {alarm_text}。
-5. **边界**：策略比较来自样本内回放，实链对照待完成。
+5. **边界**：策略比较来自{ablation_note}（样本内回放）；实链仅首轮 15 回合（n=1，wall 无效），三轮重复未做。
 
 ### 现场操作顺序
 
