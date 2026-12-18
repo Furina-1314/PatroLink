@@ -37,3 +37,5 @@ logs/*.jsonl
 runtime/*.jsonl
 runtime/*.csv
 runtime/*.json
+
+/docs/defense/
