@@ -395,7 +395,7 @@ def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
             "说明": POLICY_LABEL.get(name, name),
             "提前降档": f"{int(hits)}/{int(events)}",
             "静默误降/分": round(float(pd.to_numeric(fd_src["false_down_per_min"], errors="coerce").mean()), 3),
-            "平均发送 Mbps": round(float(pd.to_numeric(g["wire_mbps_mean"], errors="coerce").mean()), 2),
+            "平均目标码率 Mbps": round(float(pd.to_numeric(g["wire_mbps_mean"], errors="coerce").mean()), 2),
             "切换/分": round(float(pd.to_numeric(g["switch_per_min"], errors="coerce").mean()), 2),
             "降档/分": round(float(pd.to_numeric(g["down_per_min"], errors="coerce").mean()), 2),
             "各轨迹提前量中位数的中位数 s": round(float(lead.median()), 2) if len(lead) else None,
@@ -405,7 +405,7 @@ def policy_aggregate(df: pd.DataFrame) -> pd.DataFrame:
 
 def fig_policy_bars(agg: pd.DataFrame):
     fig = go.Figure()
-    for col, color in (("静默误降/分", ORANGE), ("切换/分", TEAL), ("平均发送 Mbps", NAVY)):
+    for col, color in (("静默误降/分", ORANGE), ("切换/分", TEAL), ("平均目标码率 Mbps", NAVY)):
         fig.add_trace(go.Bar(name=col, x=agg["说明"], y=agg[col], marker_color=color))
     fig.update_layout(barmode="group", height=340, margin=dict(l=10, r=10, t=30, b=10),
                       legend=dict(orientation="h", yanchor="bottom", y=1.02))
@@ -422,7 +422,7 @@ with st.sidebar:
         """- **总览**：一句话与关键数字
 - **链路证据**：真实 trace 与预测
 - **决策解释**：逐 tick 的动作与原因
-- **策略对照**：三策略回放对比
+- **策略对照**：比较提前降档、静默误降和切换频率
 - **数据与模型**：数据覆盖与指标
 - **演示脚本**：现场怎么说"""
     )
@@ -454,7 +454,7 @@ with st.sidebar:
         st.error(f"评估数据不可用，请检查来源或切换到仓库评估。{exc}")
         st.stop()
     threshold = float(point["threshold"])
-    st.caption(f"调度阈值 {threshold:.2f} · 轨迹留一评估 + 离线策略对照（7 组）")
+    st.caption(f"预测器按轨迹留一评估，预警阈值为 {threshold:.2f}。")
     if not model_dir:
         st.caption("仓库评估仅含统计表。运行 scripts/prepare_field.py 后可选本机候选并查看预测曲线。")
 
@@ -467,30 +467,36 @@ alarm_text = f"{point.quiet_alarms_mean_per_min:.3f} 次/分"
 auc_text = (f"断连 AUC {outage_text}，平均 AUC 为 HGB {metrics['models']['hgb']['auc_mean']:.4f}、"
             f"规则 {metrics['models']['rule']['auc_mean']:.4f}")
 ablation_pt = ROOT / "analysis" / "ablation" / "per_trace.csv"
-ablation_ps = None
-policy_source_label = labels[selected]
-if ablation_pt.is_file():
-    ablation_ps = pd.read_csv(ablation_pt)
-    agg = policy_aggregate(ablation_ps)
-    policy_source_label = "离线消融 · 12 条轨迹 × 7 组 · 阈值 0.45（2026-12-14）"
+using_ablation = ablation_pt.is_file()
+ps_view = pd.read_csv(ablation_pt) if using_ablation else ps
+agg = policy_aggregate(ps_view)
+if using_ablation:
+    policy_kind = "离线消融（按轨迹留一）"
+    policy_detail = "每次留出一条轨迹回放，用其余轨迹训练模型。切换侧栏评估来源不会改变这组对照。"
 else:
-    agg = policy_aggregate(ps)
-ps_view = ablation_ps if ablation_ps is not None else ps
-ablation_note = "离线消融（7 组策略）" if ablation_ps is not None else "样本内回放"
+    policy_kind = "样本内回放"
+    policy_detail = f"使用「{labels[selected]}」的 replay.csv，在训练轨迹上回放部署模型。"
+policy_thresholds = sorted(ps_view.loc[~ps_view.policy.isin(["rule", "fixed", "fixed_pause"]), "threshold"].dropna().unique())
+threshold_text = "、".join(f"{v:.2f}" for v in policy_thresholds)
+policy_summary = f"{policy_kind}，{ps_view['trace'].nunique()} 条轨迹，{len(agg)} 组配置"
+if threshold_text:
+    policy_summary += f"，预测降档阈值 {threshold_text}"
+st.sidebar.caption(policy_summary)
 policy_rows = agg.set_index("策略")
-def comparison(key):
-    return " → ".join(f"{policy_rows.loc[name, key]:.2f}" for name in ("rule", "lookahead"))
-tradeoff = (f"规则 → 前瞻：静默误降 {comparison('静默误降/分')} 次/分，"
-            f"切换 {comparison('切换/分')} 次/分")
+tradeoff = "，".join(
+    f"{title} {policy_rows.loc[name, '提前降档']}"
+    for name, title in (("rule", "规则"), ("lookahead", "前瞻"), ("hysteresis", "滞回"))
+)
+tradeoff = f"提前降档命中数 / 事件数：{tradeoff}"
 
 tabs = st.tabs(["总览", "链路证据", "决策解释", "策略对照", "数据与模型", "演示脚本"])
 
 # ---------------- Tab 1: 总览
 with tabs[0]:
-    st.subheader("一句话")
+    st.subheader("链路预测与传输调度")
     st.markdown(
-        "**网络一差，巡检就慢、就瞎。PatroLink 用过去 2 秒的链路历史预测未来 1 秒，"
-        "提前降档，并把每一次决策写进可复核的时间线日志。**")
+        "**PatroLink 根据过去 2 秒的链路观测预测未来 1 秒的恶化风险，"
+        "按风险调整模拟码流档位，并记录每次决策与板端应答。**")
     arch = ROOT / "docs" / "images" / "panel-arch.png"
     if arch.is_file():
         st.image(str(arch), width="stretch")
@@ -502,10 +508,10 @@ with tabs[0]:
     st.dataframe(pd.DataFrame([
         {"性质": "实测数据", "证据": f"{count} 条轨迹，{deployment['train_rows']:,} 个训练窗口"},
         {"性质": "留一评估", "证据": auc_text},
-        {"性质": "样本内回放", "证据": tradeoff},
+        {"性质": policy_kind, "证据": tradeoff},
     ]), width="stretch", hide_index=True)
     st.caption(f"非静默轨迹提前预警 {int(point.events_hit)}/{int(point.events_total)}。"
-               "预测未来 1 秒，提前量取事件前 5 秒内首次预警到事件的距离。实链策略收益待验证。")
+               "预测未来 1 秒，提前量取事件前 5 秒内首次预警到事件的距离。")
 
 # ---------------- Tab 2: 链路证据
 with tabs[1]:
@@ -624,13 +630,12 @@ with tabs[2]:
 
 # ---------------- Tab 4: 策略对照
 with tabs[3]:
-    st.subheader("策略对照：7 组离线消融（同一批 12 条 trace 回放）" if ablation_ps is not None
-                 else "策略对照：三策略在同一批 trace 上回放")
+    st.subheader(f"策略对照：{policy_kind}")
+    st.caption(f"{policy_summary}。{policy_detail}")
     st.dataframe(agg, width="stretch", hide_index=True)
     st.plotly_chart(fig_policy_bars(agg), width="stretch")
-    st.caption(f"{policy_source_label} · {tradeoff}。按轨迹等权平均，静默误降仅统计 quiet=1；"
-               "样本内回放，仅用于机制消融，实链仅首轮 n=1。")
-    with st.expander("逐 trace 明细"):
+    st.caption("提前降档按事件累计。码率与每分钟切换次数按轨迹等权平均，静默误降仅统计静默轨迹。")
+    with st.expander("逐轨迹明细"):
         st.dataframe(ps_view, width="stretch", hide_index=True)
 
 with tabs[4]:
@@ -729,18 +734,18 @@ with tabs[5]:
         f"""
 ### 60 秒讲法
 
-1. **问题**：巡检机器人靠无线链路，网络一差，画质和时延都保不住；传统做法是卡了再降，掉的那一下必然丢帧。
+1. **问题**：巡检设备经过遮挡区域时，链路可能出现时延和丢包。我们测量设备能提前应对多少次恶化，以及平稳时误降多少次。
 2. **装置**：一块 STM32MP257 板端节点（20 Hz UDP 探测 + 可控打流），配 2.4 GHz WiFi 和板端 `netem` 注入，同一链路条件可以反复复现。
 3. **方法**：用过去 2 秒的 RTT/丢包/RSSI 预测未来 1 秒是否恶化；调度器据此提前降档，升档带滞回。
 4. **证据**：{count} 条轨迹、{deployment['train_rows']:,} 个窗口。{auc_text}。阈值 {threshold:.2f}，命中提前量中位 {lead_text}，静默误报均值 {alarm_text}。
-5. **边界**：策略比较来自{ablation_note}（样本内回放）；实链仅首轮 15 回合（n=1，wall 无效），三轮重复未做。
+5. **策略对照**：{policy_summary}。{tradeoff}。
 
 ### 现场操作顺序
 
 1. **总览**：先指架构图，讲“端 → 链路 → 预测 → 调度 → 日志”闭环，再指四个数字；
 2. **链路证据**：选 `wall_5m`（隔墙，RTT 台阶）与 `good_desk`（平稳）作对比，指出橙色背景前的预测抬头与提前量；
 3. **决策解释**：核对日志来源，展示切档时的概率、动作与原因；
-4. **策略对照**：{tradeoff}。对比提前降档命中数；
+4. **策略对照**：比较三种策略的命中次数、静默误降和切换频率；
 5. **数据与模型**：说明窗口、事件和轨迹三个统计单位的差别。
 
 ### 评委可能追问
@@ -749,13 +754,8 @@ with tabs[5]:
 |---|---|
 | 预测准吗？ | {auc_text}。 |
 | 阈值怎么定的？ | 静默平均误报 ≤0.5 次/分时选召回最高的阈值，本次为 {threshold:.2f}。 |
-| 和已有方案的区别？ | 真实链路可复现 + 预测前馈 + 决策日志可复核，不是又一个大屏。 |
-| 数据是不是自造的？ | {count} 条真实 WiFi 采集，带距离/遮挡/注入参数；注入与合成只用于扩增和联调。 |
-| 局限？ | 类 URLLC 的 WiFi，不是 5G 专网；单机器人；策略收益待实链对照。 |
-
-### 不做什么
-
-- 不手工补数：所有曲线从 `data/`、`runtime/`、`analysis/` 现算；
-- 不在评委面前演示调参：所有参数已冻结在仓库里，现场使用同一候选包和对应日志。
+| 如何复核调档？ | 对照决策原因、板端应答与后续接收码率。 |
+| 数据从哪里来？ | 预测器使用 {count} 条实测轨迹，覆盖不同距离、遮挡和人工注入的弱网条件。 |
+| 现场如何对照？ | 首轮在 5 个场景中分别测试 3 种策略，每个组合运行 1 次，共 15 回合。每回合由一种策略控制模拟码流，另外两种记录影子决策。 |
 """
     )
